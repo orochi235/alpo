@@ -1,5 +1,7 @@
 # alpo
 
+*If anyone asks, alpo stands for alpha-linking package orchestrator.*
+
 When a project needs an unreleased change in one of your libraries, alpo serves that library from its local
 checkout, records which commits the project is waiting on, and moves the project's pins once a release contains
 them. It replaces the per-repo `WEASEL=` / `BLITS=` / `file:` arrangements, which each repo did its own way and
