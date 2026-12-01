@@ -17,3 +17,7 @@
   iconfab, fiddy, astv, collego, klieg, and blinken's weasel link are on alpo. flatly and lbx-editor take
   everything from npm and have no linking code to replace. brainhouse's `file:../../icehouse` is not alpo's
   case: icehouse is unpublished, so no release will ever carry it.
+- **`join` serves nothing from a checkout whose package is `private`.** `defaultPackages` skips private
+  manifests, which suits pins (nothing to bump to) but leaves a vite source link with `"packages": []`, so the
+  plugin never resolves the import. logo hit it joining tracey (2026-12-01); `--packages tracey` works around it.
+  Default a `--via vite` join to private packages too, or have `join` refuse an empty package list.
