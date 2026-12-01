@@ -10,7 +10,8 @@ import { depTable, libTable } from './report.ts';
 import { check, sweep } from './sweep.ts';
 import { EXTENDS } from './typepaths.ts';
 import { WIRING, wireVite } from './wire.ts';
-import { ownPaths, sharedTsconfig, wireTsconfig } from './wiretypes.ts';
+import { sharedTsconfig } from './tsconfigs.ts';
+import { ownPaths, wireTsconfig } from './wiretypes.ts';
 
 const USAGE = `alpo — serve a library from its checkout until a release carries what you need
 
@@ -95,7 +96,8 @@ async function main() {
       }
       const ts = sharedTsconfig(root);
       if (ts && wireTsconfig(ts)) console.log(`  ${tildify(ts)} extends ${EXTENDS}, so tsc sees links too`);
-      for (const f of ownPaths(root)) console.log(`  ${f} sets its own paths, which hide linked packages from tsc`);
+      for (const f of ownPaths(root))
+        console.log(`  ${f} sets its own paths, which hide linked packages from tsc: move them to a config it extends before ${EXTENDS}`);
       if (wired) console.log('  run `npm install` to fetch @msb235/alpo');
       return;
     }

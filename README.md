@@ -56,11 +56,21 @@ import resolves through the package's `exports` as usual, then `dist/<path>.js` 
 library whose build only compiles TypeScript; types still come from `dist`. For one run,
 `ALPO_WEASEL=npm` turns a link off and `ALPO_WEASEL=<path>` serves another checkout (a worktree, say).
 
-tsc sees a vite link too. `join` puts `@msb235/alpo/tsconfig.json` first in the `extends` of
+tsc sees a vite link too. `join` puts `@msb235/alpo/tsconfig.json` last in the `extends` of
 `tsconfig.base.json` (or `tsconfig.json`), and `link`, `unlink`, `bump` and each dev-server start fill that
 file with `paths`: every export of each linked package to its declarations in the checkout, and each of their
 peer dependencies to the app's own copy, which tsc would otherwise take from the checkout's `node_modules` as a
-second, incompatible type. A tsconfig that sets `paths` of its own replaces these, and `join` says which do.
+second, incompatible type. tsc takes `paths` whole from the last config that sets them rather than merging, so
+while something is linked the file also carries the `paths` that config gets from the rest of its `extends`,
+made absolute, with a link's entry winning on the same key; with nothing linked it is `{}`. Edit your own
+`paths` while linked and they reach tsc at the next `link` or dev-server start. A tsconfig that sets `paths` in
+its own `compilerOptions` beats everything it extends, alpo's file included: `join` names each one, and their
+`paths` belong in a config it extends before alpo's:
+
+```jsonc
+// tsconfig.json
+{ "extends": ["./tsconfig.paths.json", "@msb235/alpo/tsconfig.json"] }
+```
 `link --from <path>` serves another checkout (a worktree, say) until unlinked, for tsc and vite alike; an
 `ALPO_<LIB>` override lasts one run, which tsc cannot see.
 

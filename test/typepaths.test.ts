@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { joinLib } from '../src/join.ts';
 import { link, unlink } from '../src/ops.ts';
 import { git, run } from '../src/sh.ts';
+import { pathsIn } from '../src/tsconfigs.ts';
 import { EXTENDS, typePaths } from '../src/typepaths.ts';
 import { ownPaths, wireTsconfig } from '../src/wiretypes.ts';
 import { put, repo, scratch, stubTools } from './helpers.ts';
@@ -99,18 +100,81 @@ test('a link made --from another checkout points tsc there, and the env override
   }
 });
 
-test('the shared tsconfig extends the generated config first, its comments kept', () => {
+test('the shared tsconfig extends the generated config last, its comments kept', () => {
   const dir = scratch();
   put(dir, {
     'a.json': '{\n  // keep me\n  "compilerOptions": {}\n}\n',
     'b.json': '{ "extends": "./base.json" }\n',
     'c.json': '{ "extends": ["./x.json"] }\n',
+    'd.json': `{ "extends": ["${EXTENDS}", "./x.json"] }\n`,
     'pkg/tsconfig.json': '{ "compilerOptions": { "paths": {} } }\n',
   });
-  for (const f of ['a.json', 'b.json', 'c.json']) assert.ok(wireTsconfig(join(dir, f)));
-  assert.ok(!wireTsconfig(join(dir, 'a.json')));
+  for (const f of ['a.json', 'b.json', 'c.json', 'd.json']) assert.ok(wireTsconfig(join(dir, f)));
+  for (const f of ['a.json', 'b.json', 'd.json']) assert.ok(!wireTsconfig(join(dir, f)));
   assert.equal(readFileSync(join(dir, 'a.json'), 'utf8'), `{\n  "extends": "${EXTENDS}",\n  // keep me\n  "compilerOptions": {}\n}\n`);
-  assert.equal(readFileSync(join(dir, 'b.json'), 'utf8'), `{ "extends": ["${EXTENDS}", "./base.json"] }\n`);
-  assert.equal(readFileSync(join(dir, 'c.json'), 'utf8'), `{ "extends": ["${EXTENDS}", "./x.json"] }\n`);
+  assert.equal(readFileSync(join(dir, 'b.json'), 'utf8'), `{ "extends": ["./base.json", "${EXTENDS}"] }\n`);
+  assert.equal(readFileSync(join(dir, 'c.json'), 'utf8'), `{ "extends": ["./x.json", "${EXTENDS}"] }\n`);
+  // An older alpo put itself first, where the consumer's own paths beat it.
+  assert.equal(readFileSync(join(dir, 'd.json'), 'utf8'), `{ "extends": ["./x.json", "${EXTENDS}"] }\n`);
   assert.deepEqual(ownPaths(dir), ['pkg/tsconfig.json']);
+});
+
+/** The `setup` app, its own `paths` in a config its tsconfig extends before alpo's. */
+function withOwnPaths() {
+  const s = setup();
+  put(s.app, {
+    'tsconfig.paths.json': {
+      compilerOptions: { paths: { '#own/*': ['./src/*'], '@lib/a/sub': ['./stale/sub.d.ts'] } },
+    },
+    'tsconfig.json':
+      '{\n  "extends": ["./tsconfig.paths.json", "@msb235/alpo/tsconfig.json"],\n  "compilerOptions": { "strict": true, "module": "esnext", "moduleResolution": "bundler", "noEmit": true },\n  "files": ["main.ts"],\n}\n',
+    'src/own.ts': 'export const own = 1;\n',
+    'stale/sub.d.ts': 'export declare function take(p: string): void;\n',
+    'main.ts': "import { P } from 'peer';\nimport { take } from '@lib/a/sub';\nimport { own } from '#own/own';\ntake(new P());\nexport { own };\n",
+  });
+  return s;
+}
+
+test('the generated config carries the consumer\'s own paths, absolute, a link winning on the same key', () => {
+  const { app, lib, generated } = withOwnPaths();
+  const real = realpathSync(app);
+  // Unlinked, the consumer's stale entry stands and `take` wants a string.
+  assert.match(tsc(app).stdout, /TS2345/);
+
+  link(app, 'lib', {}, stubTools());
+  const paths = JSON.parse(readFileSync(generated, 'utf8')).compilerOptions.paths;
+  assert.deepEqual(paths['#own/*'], [join(real, 'src/*')]);
+  assert.deepEqual(paths['@lib/a/sub'], [join(lib, 'packages/a/dist/sub.d.ts')]);
+  const linked = tsc(app);
+  assert.ok(linked.ok, linked.stdout);
+
+  // Nothing linked writes nothing, leaving the consumer's paths to the config before alpo's.
+  unlink(app, 'lib', stubTools());
+  assert.equal(readFileSync(generated, 'utf8'), '{}\n');
+  assert.match(tsc(app).stdout, /TS2345/);
+});
+
+test('consumer paths follow extends, skip alpo\'s config, and resolve against baseUrl', () => {
+  const dir = scratch();
+  put(dir, {
+    'node_modules/@msb235/alpo/package.json': { name: '@msb235/alpo', exports: { './tsconfig.json': './dist/tsconfig.json' } },
+    'node_modules/@msb235/alpo/dist/tsconfig.json': { compilerOptions: { paths: { alpo: ['/linked'] } } },
+    'node_modules/@shared/config/tsconfig.json': { compilerOptions: { paths: { fromPkg: ['./pkg/*'] } } },
+    // Comments and trailing commas, as tsc allows.
+    'configs/base.json': '{\n  /* the base */\n  "compilerOptions": { "baseUrl": "../src", },\n}\n',
+    'configs/paths.json': '{ "extends": "./base", "compilerOptions": { "paths": { "a": ["./a.ts"], "b/*": ["b/*", "/abs/b/*"] } } }\n',
+    'tsconfig.json': '{ "extends": ["@shared/config/tsconfig.json", "./configs/paths.json", "@msb235/alpo/tsconfig.json"] }\n',
+    'plain.json': '{ "extends": "@shared/config/tsconfig.json" }\n',
+  });
+  const real = realpathSync(dir);
+  const skip = join(dir, 'node_modules/@msb235/alpo/dist/tsconfig.json');
+  // The later of two configs setting `paths` wins whole; baseUrl comes from another file, against its own dir.
+  assert.deepEqual(pathsIn(join(dir, 'tsconfig.json'), skip), {
+    a: [join(real, 'src/a.ts')],
+    'b/*': [join(real, 'src/b/*'), '/abs/b/*'],
+  });
+  // No baseUrl: against the directory of the config that set them.
+  assert.deepEqual(pathsIn(join(dir, 'plain.json'), skip), {
+    fromPkg: [join(real, 'node_modules/@shared/config/pkg/*')],
+  });
 });

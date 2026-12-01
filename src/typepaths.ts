@@ -1,11 +1,10 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { activeLinks, peersOf } from './links.ts';
+import { type Paths, pathsIn, sharedTsconfig } from './tsconfigs.ts';
 
 /** How a consumer's tsconfig names the file alpo writes its links' types into. */
 export const EXTENDS = '@msb235/alpo/tsconfig.json';
-
-type Paths = Record<string, string[]>;
 
 /** The nearest `node_modules/<name>` at or above `from`, symlinks resolved. */
 function installed(from: string, name: string): string | undefined {
@@ -102,12 +101,17 @@ export function typesConfigOf(root: string): string | undefined {
 
 /**
  * Writes the links' `paths` into the config the consumer extends, or empties it when nothing is linked.
- * The file where it went, or undefined when this alpo ships none to write.
+ * tsc takes `paths` whole from the last config that sets them, so the file also carries the consumer's own,
+ * made absolute, with a link's entry winning on the same key; it goes last in `extends` to be that config.
+ * Empty, it leaves the consumer's own to whatever it extends before. The file where it went, or undefined
+ * when this alpo ships none to write.
  */
 export function writeTypePaths(root: string): string | undefined {
   const file = typesConfigOf(root);
   if (!file) return undefined;
-  const paths = typePaths(root);
+  const links = typePaths(root);
+  const shared = sharedTsconfig(root);
+  const paths = Object.keys(links).length ? { ...(shared ? pathsIn(shared, file) : {}), ...links } : {};
   const body = Object.keys(paths).length ? { compilerOptions: { paths } } : {};
   const text = `${JSON.stringify(body, null, 2)}\n`;
   if (readFileSync(file, 'utf8') !== text) writeFileSync(file, text);
