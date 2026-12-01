@@ -6,7 +6,7 @@ import { joinLib } from '../src/join.ts';
 import { link, unlink } from '../src/ops.ts';
 import { git, run } from '../src/sh.ts';
 import { pathsIn } from '../src/tsconfigs.ts';
-import { EXTENDS, typePaths } from '../src/typepaths.ts';
+import { EXTENDS, pathsOf, typePaths } from '../src/typepaths.ts';
 import { ownPaths, wireTsconfig } from '../src/wiretypes.ts';
 import { put, repo, scratch, stubTools } from './helpers.ts';
 
@@ -176,5 +176,21 @@ test('consumer paths follow extends, skip alpo\'s config, and resolve against ba
   // No baseUrl: against the directory of the config that set them.
   assert.deepEqual(pathsIn(join(dir, 'plain.json'), skip), {
     fromPkg: [join(real, 'node_modules/@shared/config/pkg/*')],
+  });
+});
+
+test('a package exporting TypeScript source is its own declarations', () => {
+  const dir = scratch();
+  put(dir, {
+    'package.json': {
+      name: 'src-lib',
+      private: true,
+      exports: { '.': './src/index.ts', './view': './src/view.tsx', './cjs': './src/old.cts' },
+    },
+  });
+  assert.deepEqual(pathsOf('src-lib', dir), {
+    'src-lib': [join(dir, 'src/index.ts')],
+    'src-lib/view': [join(dir, 'src/view.tsx')],
+    'src-lib/cjs': [join(dir, 'src/old.cts')],
   });
 });

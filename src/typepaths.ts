@@ -15,10 +15,11 @@ function installed(from: string, name: string): string | undefined {
   }
 }
 
-/** The declaration file an export target names: its `types` condition, or the `.d.ts` beside its `.js`. */
+/** The file an export target's types come from: its `types` condition, the `.d.ts` beside its `.js`, or the
+ *  TypeScript source it names directly. */
 function typesOf(target: unknown, dir: string): string | undefined {
   if (typeof target === 'string') {
-    if (/\.d\.[cm]?ts$/.test(target)) return target;
+    if (/\.[cm]?tsx?$/.test(target)) return target;
     const dts = target.replace(/\.([cm]?)js$/, '.d.$1ts');
     return dts !== target && (dts.includes('*') || existsSync(join(dir, dts))) ? dts : undefined;
   }
