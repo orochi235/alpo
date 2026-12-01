@@ -29,7 +29,13 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
   let active: ActiveLink[] = [];
   let root: string | undefined;
   let loaded = '';
-  let closeWatchers = () => {};
+  // One plugin instance can serve several servers (vitest's projects share a plugin list), so every
+  // server's watches are kept, and none holds the process open.
+  const watching = new Set<FSWatcher>();
+  const closeWatchers = () => {
+    for (const w of watching) w.close();
+    watching.clear();
+  };
   const plugin: Plugin = {
     name: 'alpo',
     enforce: 'pre',
@@ -85,10 +91,16 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
           }),
         );
       }
-      closeWatchers = () => {
-        for (const w of watchers) w.close();
-      };
-      server.httpServer?.once('close', closeWatchers);
+      for (const w of watchers) {
+        w.unref();
+        watching.add(w);
+      }
+      server.httpServer?.once('close', () => {
+        for (const w of watchers) {
+          w.close();
+          watching.delete(w);
+        }
+      });
     },
     closeBundle() {
       closeWatchers();

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -129,4 +130,27 @@ test('join refuses --serve source for a file link', () => {
   const app = join(dir, 'app');
   repo(app, { 'package.json': { name: 'app', dependencies: { '@lib/a': '1.0.0' } } });
   assert.throws(() => joinLib(app, 'lib', { repo: lib, via: 'file', serve: 'source' }), /needs --via vite/);
+});
+
+test('servers sharing one plugin, as vitest projects do, leave no watch holding the process open', () => {
+  const dir = scratch();
+  const lib = join(dir, 'lib');
+  const app = join(dir, 'app');
+  library(lib);
+  repo(app, { 'package.json': { name: 'app', devDependencies: { vite: '*', '@lib/a': '1.0.0' } } });
+  joinLib(app, 'lib', { repo: lib });
+  link(app, 'lib', {}, stubTools());
+
+  const script = `
+    import { createServer } from 'vite';
+    import { alpo } from ${JSON.stringify(join(import.meta.dirname, '../src/vite.ts'))};
+    const plugin = alpo();
+    const make = () => createServer({ root: ${JSON.stringify(app)}, configFile: false, logLevel: 'silent',
+      server: { middlewareMode: true }, plugins: [plugin] });
+    const servers = [await make(), await make()];
+    for (const s of servers) await s.close();
+  `;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: join(import.meta.dirname, '..'), timeout: 15_000 });
+  assert.equal(run.signal, null, `the process was still alive after 15 s: ${run.stderr}`);
+  assert.equal(run.status, 0, String(run.stderr));
 });
