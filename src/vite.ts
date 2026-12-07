@@ -2,7 +2,7 @@ import { existsSync, type FSWatcher, readFileSync, watch } from 'node:fs';
 import { join, relative } from 'node:path';
 import { type Plugin, searchForWorkspaceRoot } from 'vite';
 import { CONFIG, findRoot, LOCAL, tildify } from './config.ts';
-import { type ActiveLink, activeLinks, linkFor, peersOf, served } from './links.ts';
+import { type ActiveLink, activeLinks, linkFor, peersOf, served, servedDirs } from './links.ts';
 import { writeTypePaths } from './typepaths.ts';
 
 export { activeLinks, peersOf, sourceOf } from './links.ts';
@@ -54,7 +54,7 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
         // A checkout's `dist` would otherwise take its peers (react, say) from the checkout's own node_modules: a second copy.
         resolve: { dedupe: peersOf(active) },
         // Setting `allow` at all drops vite's default, so the workspace root goes back in beside the checkouts.
-        server: { fs: { allow: [searchForWorkspaceRoot(user.root ?? process.cwd()), ...active.map((a) => a.checkout)] } },
+        server: { fs: { allow: [searchForWorkspaceRoot(user.root ?? process.cwd()), ...servedDirs(active)] } },
       };
     },
     configResolved(config) {

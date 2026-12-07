@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
 import { expandHome, matches, packageOf, readConfig, readLocal, tildify } from './config.ts';
 import { packagesIn } from './workspaces.ts';
 
@@ -77,4 +77,22 @@ export function served(a: ActiveLink, id: string): string {
   const [file, query] = id.split('?');
   const src = sourceOf(file, a.sourceDirs);
   return src ? (query === undefined ? src : `${src}?${query}`) : id;
+}
+
+/**
+ * The directories vite must allow to serve `active`: each checkout, and the package directory any symlink at a linked
+ * package's top level points into. Vite serves a file at its real path, so a `dist` linked in from another checkout
+ * (a worktree borrowing builds) would otherwise have the files beside it, a stylesheet's `../fonts`, refused.
+ */
+export function servedDirs(active: ActiveLink[]): string[] {
+  const dirs = new Set(active.map((a) => a.checkout));
+  for (const dir of active.flatMap((a) => [...a.packages.values()])) {
+    for (const name of readdirSync(dir)) {
+      const at = join(dir, name);
+      if (!lstatSync(at).isSymbolicLink() || !existsSync(at)) continue;
+      const real = realpathSync(at);
+      if (!dirs.has(real) && ![...dirs].some((d) => real.startsWith(d + sep))) dirs.add(dirname(real));
+    }
+  }
+  return [...dirs];
 }

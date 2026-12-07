@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { servedDirs } from '../src/links.ts';
 import { findRoot, matches, packageOf, readConfig, readLocal } from '../src/config.ts';
 import { registered } from '../src/home.ts';
 import { joinLib, leaveLib } from '../src/join.ts';
@@ -143,4 +144,17 @@ test('leaving the last library removes the config and the registration', () => {
   leaveLib(app, 'lib');
   assert.ok(!existsSync(join(app, '.alpo.json')));
   assert.deepEqual(registered(), []);
+});
+
+test("a linked package's dist borrowed from another checkout gets that package's directory allowed", () => {
+  const dir = scratch();
+  const borrowed = join(dir, 'main-checkout/packages/a');
+  mkdirSync(join(borrowed, 'dist'), { recursive: true });
+  mkdirSync(join(borrowed, 'fonts'));
+  const lib = join(dir, 'worktree');
+  library(lib);
+  rmSync(join(lib, 'packages/a/dist'), { recursive: true });
+  symlinkSync(join(borrowed, 'dist'), join(lib, 'packages/a/dist'));
+  const allowed = servedDirs([{ lib: 'lib', checkout: lib, packages: new Map([['@lib/a', join(lib, 'packages/a')]]) }]);
+  assert.deepEqual(allowed, [lib, realpathSync(borrowed)]);
 });
