@@ -21,3 +21,10 @@
   manifests, which suits pins (nothing to bump to) but leaves a vite source link with `"packages": []`, so the
   plugin never resolves the import. logo hit it joining tracey (2026-12-01); `--packages tracey` works around it.
   Default a `--via vite` join to private packages too, or have `join` refuse an empty package list.
+- **A vite link leaves the linked packages' CommonJS dependencies unconverted.** The plugin excludes every linked
+  package from `optimizeDeps`, so vite never prebundles what they import: blits' playground linked to weasel
+  fails in the browser with "polygon-clipping.umd.js does not provide an export named 'default'"
+  (2026-12-11). Adding each linked package's `dependencies` to `optimizeDeps.include` as `pkg > dep` fixes that
+  error but casts too wide: across weasel's 68 packages it names TypeScript, playwright-core and
+  `@msb235/blits` (which blits aliases to its own source). Only the dependencies of linked packages the app
+  reaches should go in, minus anything the app aliases; the attempt is `git stash` "depsOf prebundle attempt".
