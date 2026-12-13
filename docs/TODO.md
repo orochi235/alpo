@@ -32,3 +32,12 @@
   error but casts too wide: across weasel's 68 packages it names TypeScript, playwright-core and
   `@msb235/blits` (which blits aliases to its own source). Only the dependencies of linked packages the app
   reaches should go in, minus anything the app aliases; the attempt is `git stash` "depsOf prebundle attempt".
+- **`join` misses a vite config with no manifest beside it, and a nested tsconfig's own `paths`.**
+  `unwiredViteConfigs` reads only directories holding a `package.json`, so kouhai's `outlets/web/vite.config.ts`
+  (no manifest of its own) was left unwired (2026-12-12). The same repo's `outlets/web/tsconfig.json` sets
+  `@core/*`; alpo's one generated `dist/tsconfig.json` carries only the root config's `paths`, so moving the
+  alias into a config extended before alpo's (as `join` advises) still breaks it unless the root extends that
+  file too. Wire every `vite.config.*` under the root, and either write a paths file per tsconfig or say so.
+- **`join` defaults blits' packages to `@msb235/*`, which matches `@msb235/alpo` itself.** In kouhai (2026-12-12)
+  `alpo join blits` recorded `"packages": ["@msb235/*"]`, so a link would also serve alpo from blits' checkout.
+  Exclude alpo from a scope glob, or default to the checkout's own package names.
