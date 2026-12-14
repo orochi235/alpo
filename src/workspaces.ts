@@ -1,5 +1,5 @@
 import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 
 export interface Manifest {
   /** The manifest's directory. */
@@ -10,10 +10,16 @@ export interface Manifest {
   indent: string;
 }
 
+/** A path a search of the repository passes over: anything in `node_modules` or a dot-directory. */
+export const unsearched = (p: unknown): boolean =>
+  String(p)
+    .split(sep)
+    .some((s) => s === 'node_modules' || (s.startsWith('.') && s.length > 1));
+
 /** Fields whose specs alpo reads and moves; peer ranges are the consumer's contract, not a pin. */
 export const DEP_FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies'] as const;
 
-function readManifest(root: string, dir: string): Manifest | undefined {
+export function readManifest(root: string, dir: string): Manifest | undefined {
   const file = join(dir, 'package.json');
   if (!existsSync(file)) return undefined;
   const text = readFileSync(file, 'utf8');

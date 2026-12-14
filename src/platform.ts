@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { rsort, valid } from 'semver';
-import { expandHome, type LibConfig, type Link } from './config.ts';
+import { expandHome, type LibConfig, type Link, type Via } from './config.ts';
 import { fetchTags } from './release.ts';
 import { git, type Result, run } from './sh.ts';
 
@@ -52,8 +52,8 @@ export interface Platform {
   marker: string;
   /** Every package name the checkout supplies. */
   supplied(checkout: string): string[];
-  /** What `join` takes when `--packages` is not given. */
-  defaultPackages(checkout: string): string[];
+  /** What `join` takes when `--packages` is not given, for the repository at `root` taking it `via`. */
+  defaultPackages(checkout: string, ctx: { root: string; via?: Via }): string[];
   pins(root: string, lib: LibConfig): Pin[];
   /** The newest release of `name`, as bare semver. */
   latest(name: string, ctx: { root: string; checkout: string; fresh?: boolean }): Promise<string | undefined>;

@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseModule } from 'magicast';
 import { addVitePlugin } from 'magicast/helpers';
+import { ALPO } from './config.ts';
 import { depsOf, type Manifest, writeManifest } from './workspaces.ts';
 
 export const WIRING = `import { alpo } from '@msb235/alpo/vite'; plugins: [alpo(), …]`;
@@ -20,7 +21,7 @@ export function wireVite(file: string, m: Manifest): boolean {
   let code: string;
   try {
     const mod = parseModule(src);
-    addVitePlugin(mod, { from: '@msb235/alpo/vite', imported: 'alpo', constructor: 'alpo', index: 0 });
+    addVitePlugin(mod, { from: `${ALPO}/vite`, imported: 'alpo', constructor: 'alpo', index: 0 });
     const single = (src.match(/'/g)?.length ?? 0) >= (src.match(/"/g)?.length ?? 0);
     code = mod.generate({ format: { quote: single ? 'single' : 'double' } }).code;
   } catch {
@@ -30,8 +31,8 @@ export function wireVite(file: string, m: Manifest): boolean {
   if (!/\balpo\(\)/.test(code)) return false;
   writeFileSync(file, code.endsWith('\n') ? code : `${code}\n`);
 
-  if (!depsOf(m).some((d) => d.name === '@msb235/alpo')) {
-    const dev = { ...(m.json.devDependencies as Record<string, string> | undefined), '@msb235/alpo': ownRange() };
+  if (!depsOf(m).some((d) => d.name === ALPO)) {
+    const dev = { ...(m.json.devDependencies as Record<string, string> | undefined), [ALPO]: ownRange() };
     m.json.devDependencies = Object.fromEntries(Object.entries(dev).sort(([a], [b]) => a.localeCompare(b)));
     writeManifest(m);
   }

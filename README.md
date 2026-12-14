@@ -23,8 +23,10 @@ alpo unlink weasel                      # back to npm
 alpo bump weasel [1.20.0] [--exact]     # move pins, npm install, typecheck, commit the package files
 ```
 
-`join` picks `@scope/*` when every package the checkout publishes shares a scope, `~/src/<lib>` as the checkout,
-and `vite` when the repo depends on vite (`file` otherwise); `--packages`, `--repo` and `--via` override each.
+`join` takes the packages the checkout publishes (for a `vite` link, its private ones when it publishes none), as
+`@scope/*` when they share a scope that holds nothing else the repo takes, alpo included; `~/src/<lib>` as the
+checkout; and `vite` when the repo depends on vite (`file` otherwise). `--packages`, `--repo` and `--via` override
+each.
 `bump` leaves a range alone when it already admits the target and the lockfile installs it, which is exactly when
 `ls` calls it current; anything else, and everything under `--exact`, is pinned exactly. `link --needs <rev>`
 (repeatable) names the commits being waited on when `HEAD` is not the right answer. A relative `--repo` is taken
@@ -39,8 +41,8 @@ from the repository root.
 
 ### `via: vite`
 
-Nothing in the manifests changes when you link. `join` loads the plugin in each `vite.config.*` and adds
-`@msb235/alpo` to the devDependencies beside it; a config built in a function gets the wiring line printed
+Nothing in the manifests changes when you link. `join` loads the plugin in every `vite.config.*` in the repo and
+adds `@msb235/alpo` to the devDependencies of the nearest manifest at or above it; a config built in a function gets the wiring line printed
 instead, to add by hand. With the plugin loaded, a linked library's imports resolve from its checkout's
 root, so the checkout's own workspace links answer them and each package's `exports` apply. Its packages are kept
 out of prebundling, their peer dependencies are deduped to the app's copy, the checkout joins `server.fs.allow`, the page reloads when a `dist` is rewritten, and the

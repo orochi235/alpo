@@ -248,3 +248,51 @@ test('join wires a vite config and adds alpo beside it, and leaves one it cannot
   assert.equal(readFileSync(join(root, 'apps/odd/vite.config.ts'), 'utf8'), fn);
   assert.equal(read(join(root, 'apps/odd/package.json')).devDependencies['@msb235/alpo'], undefined);
 });
+
+test('join takes a checkout’s private package for a vite link when it publishes none, and refuses one naming none', () => {
+  const dir = scratch();
+  const lib = join(dir, 'lib');
+  repo(lib, { 'package.json': { name: 'tracey', private: true } });
+  const root = join(dir, 'app');
+  repo(root, { 'package.json': { name: 'app', private: true } });
+  assert.deepEqual(joinLib(root, 'lib', { repo: lib, via: 'vite' }).packages, ['tracey']);
+  assert.throws(() => joinLib(root, 'lib', { repo: lib, via: 'file' }), /names no package to serve; pass --packages/);
+});
+
+test('join names a scope’s packages when the scope also holds alpo or another the repository takes', () => {
+  const dir = scratch();
+  const blits = join(dir, 'blits');
+  repo(blits, {
+    'package.json': { name: 'blits-root', private: true, workspaces: ['packages/*'] },
+    'packages/a/package.json': { name: '@msb235/blits', version: '1.0.0' },
+    'packages/b/package.json': { name: '@msb235/blits-react', version: '1.0.0' },
+  });
+  const lib = join(dir, 'lib');
+  library(lib);
+  const root = join(dir, 'app');
+  repo(root, { 'package.json': { name: 'app', private: true, dependencies: { '@lib/c': '1.0.0' } } });
+  assert.deepEqual(joinLib(root, 'blits', { repo: blits, via: 'vite' }).packages, ['@msb235/blits', '@msb235/blits-react']);
+  assert.deepEqual(joinLib(root, 'lib', { repo: lib, via: 'vite' }).packages, ['@lib/a', '@lib/b']);
+});
+
+test('join wires a vite config with no manifest beside it, adding alpo to the nearest one above', () => {
+  const dir = scratch();
+  const lib = join(dir, 'lib');
+  library(lib);
+  const root = join(dir, 'app');
+  repo(root, {
+    'package.json': { name: 'app', private: true, devDependencies: { '@lib/a': '1.0.0', vite: '*' } },
+    'outlets/web/vite.config.ts': `import { defineConfig } from 'vite';\n\nexport default defineConfig({\n  plugins: [],\n});\n`,
+    'node_modules/x/vite.config.ts': 'export default {};\n',
+  });
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '../src/cli.ts'), 'join', 'lib', '--repo', lib], {
+    cwd: root,
+    encoding: 'utf8',
+    env: process.env,
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /wired .*outlets\/web\/vite\.config\.ts/);
+  assert.doesNotMatch(r.stdout, /node_modules/);
+  assert.match(readFileSync(join(root, 'outlets/web/vite.config.ts'), 'utf8'), /plugins: \[alpo\(\)\]/);
+  assert.ok(read(join(root, 'package.json')).devDependencies['@msb235/alpo']);
+});

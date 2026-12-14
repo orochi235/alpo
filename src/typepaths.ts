@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { ALPO } from './config.ts';
 import { activeLinks, peersOf } from './links.ts';
 import { type Paths, pathsIn, sharedTsconfig } from './tsconfigs.ts';
 
@@ -95,7 +96,7 @@ const rename = (paths: Paths, from: string, to: string): Paths =>
 
 /** The config file the consumer's installed alpo ships for its tsconfig to extend, if alpo is installed. */
 export function typesConfigOf(root: string): string | undefined {
-  const dir = installed(root, '@msb235/alpo');
+  const dir = installed(root, ALPO);
   const file = dir && join(dir, 'dist', 'tsconfig.json');
   return file && existsSync(file) ? file : undefined;
 }

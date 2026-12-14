@@ -42,6 +42,9 @@ export interface Local {
   links: Record<string, Link>;
 }
 
+/** alpo's own package, which a consumer installs for the vite plugin and the tsconfig it ships. */
+export const ALPO = '@msb235/alpo';
+
 export const CONFIG = '.alpo.json';
 export const LOCAL = '.alpo.local.json';
 

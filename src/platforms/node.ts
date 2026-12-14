@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { valid } from 'semver';
-import { type LibConfig, type Link, matches, readLocal, writeLocal } from '../config.ts';
+import { ALPO, type LibConfig, type Link, matches, readLocal, type Via, writeLocal } from '../config.ts';
 import {
   type BumpResult,
   bumpMessage,
@@ -20,12 +20,22 @@ import { latest } from '../release.ts';
 import { git } from '../sh.ts';
 import { depsOf, type Manifest, manifests, packagesIn, setSpec, writeManifest } from '../workspaces.ts';
 
-/** `@scope/*` when every package the checkout publishes shares one scope; otherwise their names. */
-export function defaultPackages(checkout: string): string[] {
-  const names = manifests(checkout).flatMap((m) => (m.json.name && !m.json.private ? [m.json.name] : []));
+/**
+ * The packages the checkout publishes; for a vite link, which serves rather than installs them, its private ones
+ * when it publishes none. `@scope/*` when they share one scope and no other package of it is in play: one the
+ * repository takes from elsewhere, or alpo itself, which it installs.
+ */
+export function defaultPackages(checkout: string, { root, via }: { root: string; via?: Via }): string[] {
+  const supplied = packagesIn(checkout);
+  const named = manifests(checkout).filter((m) => m.json.name);
+  const published = named.filter((m) => !m.json.private);
+  const names = (published.length || via !== 'vite' ? published : named).map((m) => m.json.name!).sort();
   const scopes = new Set(names.map((n) => (n.startsWith('@') ? n.split('/')[0] : '')));
   const [scope] = scopes;
-  return scopes.size === 1 && scope ? [`${scope}/*`] : names.sort();
+  if (scopes.size !== 1 || !scope) return names;
+  const glob = [`${scope}/*`];
+  const taken = [ALPO, ...manifests(root).flatMap((m) => depsOf(m).map((d) => d.name))];
+  return taken.some((n) => matches(glob, n) && !supplied.has(n)) ? names : glob;
 }
 
 /** The consumer's dependencies this library supplies, by manifest. */

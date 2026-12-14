@@ -1,6 +1,7 @@
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXTENDS } from './typepaths.ts';
+import { unsearched } from './workspaces.ts';
 
 /**
  * Puts alpo's generated config last in the shared tsconfig's `extends`, where its `paths` (the consumer's own
@@ -29,10 +30,11 @@ export function wireTsconfig(file: string): boolean {
 
 /**
  * Tsconfigs under the root that set `paths` of their own. A config's own options beat everything it extends,
- * so these replace the generated ones wholesale; their paths belong in a config they extend before alpo's.
+ * so these replace the generated ones wholesale. alpo's one generated config carries the shared tsconfig's
+ * paths, so theirs belong in a config the shared one extends before alpo's, wherever the config setting them sits.
  */
 export function ownPaths(root: string): string[] {
-  return globSync('**/tsconfig*.json', { cwd: root, exclude: (p) => String(p).split('/').includes('node_modules') })
+  return globSync('**/tsconfig*.json', { cwd: root, exclude: unsearched })
     .filter((f) => /"paths"\s*:/.test(readFileSync(join(root, f), 'utf8')))
     .sort();
 }

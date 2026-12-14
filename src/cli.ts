@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, relative } from 'node:path';
 import { parseArgs } from 'node:util';
-import { findRoot, readConfig, tildify, VIAS, type Via } from './config.ts';
+import { ALPO, findRoot, readConfig, tildify, VIAS, type Via } from './config.ts';
 import { registered } from './home.ts';
 import { joinLib, leaveLib, unwiredViteConfigs } from './join.ts';
 import { bump, link, platformOf, Skip, status, unlink } from './ops.ts';
@@ -97,8 +97,8 @@ async function main() {
       const ts = sharedTsconfig(root);
       if (ts && wireTsconfig(ts)) console.log(`  ${tildify(ts)} extends ${EXTENDS}, so tsc sees links too`);
       for (const f of ownPaths(root))
-        console.log(`  ${f} sets its own paths, which hide linked packages from tsc: move them to a config it extends before ${EXTENDS}`);
-      if (wired) console.log('  run `npm install` to fetch @msb235/alpo');
+        console.log(`  ${f} sets its own paths, which hide linked packages from tsc: move them to a config ${ts ? relative(root, ts) : 'the shared tsconfig'} extends before ${EXTENDS}`);
+      if (wired) console.log(`  run \`npm install\` to fetch ${ALPO}`);
       return;
     }
     case 'leave':

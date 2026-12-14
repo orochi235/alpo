@@ -1,12 +1,12 @@
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { CONFIG, expandHome, type LibConfig, LOCAL, readConfig, readLocal, type Via, writeConfig } from './config.ts';
+import { existsSync, globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { ALPO, CONFIG, expandHome, type LibConfig, LOCAL, readConfig, readLocal, type Via, writeConfig } from './config.ts';
 import { register, unregister } from './home.ts';
 import { PLATFORMS, platformOf } from './ops.ts';
 import type { Platform } from './platform.ts';
 import { node, usesVite } from './platforms/node.ts';
 import { git } from './sh.ts';
-import { type Manifest, manifests } from './workspaces.ts';
+import { type Manifest, readManifest, unsearched } from './workspaces.ts';
 
 /**
  * How the repository takes the library: of the package kinds both it and the checkout are, the one under
@@ -16,7 +16,7 @@ function viaFor(root: string, checkout: string, repo: string, packages?: string[
   const both = PLATFORMS.filter(({ platform }) => existsSync(join(checkout, platform.marker)) && existsSync(join(root, platform.marker)));
   const pick =
     both.find(({ platform, vias }) => {
-      const probe: LibConfig = { packages: packages ?? platform.defaultPackages(checkout), repo, via: vias[0] };
+      const probe: LibConfig = { packages: packages ?? platform.defaultPackages(checkout, { root }), repo, via: vias[0] };
       return platform.pins(root, probe).length > 0;
     }) ?? both[0];
   if (!pick) throw new Error(`no package at ${repo} of a kind this repository is; pass --repo`);
@@ -24,14 +24,24 @@ function viaFor(root: string, checkout: string, repo: string, packages?: string[
   return { via, platform: pick.platform };
 }
 
-/** Vite configs under the root that don't load the plugin yet, each with the manifest beside it. */
+/**
+ * Vite configs anywhere under the root, outside `node_modules` and dot-directories, that don't load the plugin
+ * yet, each with the nearest manifest at or above it, which takes alpo as a devDependency.
+ */
 export function unwiredViteConfigs(root: string): Array<{ file: string; m: Manifest }> {
-  return manifests(root).flatMap((m) =>
-    readdirSync(m.dir)
-      .filter((f) => /^vite\.config\.[cm]?[jt]s$/.test(f))
-      .map((f) => ({ file: join(m.dir, f), m }))
-      .filter(({ file }) => !readFileSync(file, 'utf8').includes('@msb235/alpo/vite')),
-  );
+  return globSync('**/vite.config.*', { cwd: root, exclude: unsearched })
+    .filter((f) => /^vite\.config\.[cm]?[jt]s$/.test(basename(f)))
+    .sort()
+    .map((f) => join(root, f))
+    .filter((file) => !readFileSync(file, 'utf8').includes(`${ALPO}/vite`))
+    .flatMap((file) => {
+      for (let dir = dirname(file); dir.startsWith(root); dir = dirname(dir)) {
+        const m = readManifest(root, dir);
+        if (m) return [{ file, m }];
+        if (dir === root) break;
+      }
+      return [];
+    });
 }
 
 function ignore(root: string, entries: string[]) {
@@ -56,11 +66,12 @@ export function joinLib(
     : viaFor(root, checkout, repo, packages);
   if (!existsSync(join(checkout, platform.marker))) throw new Error(`no package at ${repo}; pass --repo`);
   const entry: LibConfig = {
-    packages: packages ?? platform.defaultPackages(checkout),
+    packages: packages ?? platform.defaultPackages(checkout, { root, via }),
     repo,
     via,
     ...(opts.serve ? { serve: opts.serve } : {}),
   };
+  if (!entry.packages.length) throw new Error(`${repo} names no package to serve; pass --packages`);
   if (entry.serve && entry.via !== 'vite') throw new Error('--serve source needs --via vite: a file link installs the package as built');
   const config = readConfig(root);
   config.libs[lib] = entry;
