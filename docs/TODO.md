@@ -11,9 +11,9 @@
   consumer already pointing at a checkout through `replace` shows as pinned to the version it replaces, and a
   repository with several modules shows only the root's. `link` puts only `.` in a new `go.work`.
 
-- **Move blinken's blits link and brick-icons' `PEZLIE` onto alpo, once a release carries source mode.** Both
-  serve a sibling checkout's source, which `join --serve source` and `@msb235/alpo/esbuild` now cover, but
-  consumers install alpo from npm, where 0.1.0 has neither. blinken: `alpo join blits --serve source --packages`
+- **Move blinken's blits link and brick-icons' `PEZLIE` onto alpo.** Both
+  serve a sibling checkout's source, which `join --serve source` and `@msb235/alpo/esbuild` cover; npm's
+  0.4.3 carries both. blinken: `alpo join blits --serve source --packages`
   naming blits' five packages (`@msb235/*` would also match alpo), then delete `blits.config.ts` and its uses in
   both vite configs, `vitest.config.ts`, `site/astro.config.ts`, `scripts/bundle.mjs`, and
   `test/program.test.ts`, plus the `../blits` paths in `tsconfig.json`; `prepack`'s `BLITS=npm` becomes
