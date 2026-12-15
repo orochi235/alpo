@@ -17,3 +17,6 @@ echo '== link'; alpo link perch --for e2e; cat go.work; alpo ls
 echo '== unlink'; alpo unlink perch; ls go.work 2>&1 || true
 echo '== link, then bump'; alpo link perch; alpo bump perch
 git log -1 --stat --format=%s; cat go.mod; ls go.work 2>&1 || true; git status --short; alpo ls
+echo '== a replace onto the checkout, then bump'
+go mod edit -replace=github.com/orochi235/perch/v2=../perch; git commit -qam replace
+alpo ls; alpo bump perch; grep -c '^replace' go.mod || true; cat go.mod; git status --short

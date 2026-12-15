@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { readConfig, readLocal } from '../src/config.ts';
 import { joinLib } from '../src/join.ts';
 import { bump, link, status, unlink } from '../src/ops.ts';
-import { requires } from '../src/platforms/go.ts';
+import { replaces, requires } from '../src/platforms/go.ts';
 import { git } from '../src/sh.ts';
 import { commitAll, put, repo, scratch, stubTools } from './helpers.ts';
 
@@ -108,4 +108,56 @@ test('a failed build puts go.mod back and keeps the link', async () => {
   await assert.rejects(bump(app, 'lib', {}, getting(app, ['go build'])), /go build failed/);
   assert.equal(readFileSync(join(app, 'go.mod'), 'utf8'), before);
   assert.ok(readLocal(app).links.lib);
+});
+
+test('replaces reads single-line and block directives, a replaced version included', () => {
+  const text = 'module m\n\nreplace a.com/x => ../x\n\nreplace (\n\tb.com/y v0.0.1 => c.com/y v0.0.2 // fork\n)\n';
+  assert.deepEqual([...replaces(text)], [
+    ['b.com/y', '=> c.com/y v0.0.2'],
+    ['a.com/x', '=> ../x'],
+  ]);
+});
+
+test('pins, link, and bump cover every module in the repository, and bump drops a replace', async () => {
+  const { app, lib } = setup();
+  put(app, {
+    'go.mod': `module example.com/app\n\ngo 1.24\n\nrequire ${MOD} v2.0.0\n\nreplace ${MOD} => ../lib\n`,
+    'tools/go.mod': `module example.com/app/tools\n\ngo 1.24\n\nrequire ${MOD} v2.0.0\n`,
+  });
+  commitAll(app, 'nested');
+  git(lib, 'tag', 'v2.1.0');
+  const [s] = await status(app);
+  assert.deepEqual(
+    s.pins.map((p) => [p.manifest, p.spec, p.range]),
+    [['go.mod', '=> ../lib', undefined], ['tools/go.mod', 'v2.0.0', '>=2.0.0']],
+  );
+
+  const tools = stubTools();
+  link(app, 'lib', {}, tools);
+  assert.deepEqual(tools.calls[0], ['go', 'work', 'init', '.', './tools', lib]);
+
+  const calls: Array<[string, string[]]> = [];
+  const bumping = stubTools();
+  bumping.go = (root, args) => {
+    calls.push([root, args]);
+    if (args[0] === 'get') {
+      const file = join(root, 'go.mod');
+      writeFileSync(file, readFileSync(file, 'utf8').replace(/v2\.0\.0/, 'v2.1.0'));
+    }
+    return { ok: true, stdout: '', stderr: '' };
+  };
+  const r = await bump(app, 'lib', {}, bumping);
+  assert.deepEqual(r.changed, [{ name: MOD, from: '=> ../lib', to: '2.1.0' }]);
+  const tdir = join(app, 'tools');
+  assert.deepEqual(
+    calls.map(([root, args]) => [root, args[0] === 'build' ? 'build' : args.join(' ')]),
+    [
+      [app, `mod edit -dropreplace=${MOD}`],
+      [app, `get ${MOD}@v2.1.0`],
+      [tdir, `get ${MOD}@v2.1.0`],
+      [app, 'build'],
+      [tdir, 'build'],
+    ],
+  );
+  assert.equal(git(app, 'status', '--porcelain', 'go.mod', 'tools/go.mod').stdout, '');
 });

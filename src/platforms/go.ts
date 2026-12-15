@@ -50,6 +50,25 @@ export function requires(text: string): Array<{ module: string; version: string 
   return out;
 }
 
+/** The `replace` directives of a `go.mod`, by the module they replace, each as `=> <target>`; any version replaced alike. */
+export function replaces(text: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const add = (line: string) => {
+    const m = /^\s*(\S+)(?:\s+v\S+)?\s+=>\s+(.+?)\s*$/.exec(line.replace(/\/\/.*$/, ''));
+    if (m) out.set(m[1], `=> ${m[2]}`);
+  };
+  for (const block of text.matchAll(/^replace\s*\(([^)]*)\)/gm)) for (const line of block[1].split('\n')) add(line);
+  for (const single of text.matchAll(/^replace\s+([^(\s].*)$/gm)) add(single[1]);
+  return out;
+}
+
+/** The repository's own modules' directories from the root, the root's `.` first. */
+const ownDirs = (root: string) =>
+  [...modulesIn(root).values()].sort((a, b) => (a === '.' ? -1 : b === '.' ? 1 : a.localeCompare(b)));
+
+/** The `go.mod` and `go.sum` of each of the repository's modules, as paths from the root. */
+const goFiles = (root: string) => ownDirs(root).flatMap((d) => ['go.mod', 'go.sum'].map((f) => join(d, f)));
+
 /** A module's major version as its path states it: `/v2` is 2; no suffix admits 0 and 1. */
 const majorOf = (module: string) => Number(/\/v(\d+)$/.exec(module)?.[1] ?? 1);
 
@@ -95,23 +114,28 @@ async function bump(
   { version, exact }: { version?: string; exact?: boolean },
   tools: Tools,
 ): Promise<BumpResult> {
-  const files = ['go.mod', 'go.sum'];
+  const files = goFiles(root);
   requireClean(root, files);
   const putBack = snapshot(root, files);
   try {
     const pins = go.pins(root, lib);
     const targets = await targetsFor(pins, version, (mod) => Promise.resolve(newest(checkout, mod, true)));
     const changed: BumpResult['changed'] = [];
+    const moved = new Set<string>();
     for (const pin of pins) {
       const to = targets.get(pin.name)!;
       if (exact ? pin.exact === to : settled(pin.range, to, pin.locked)) continue;
-      goOrThrow(tools, root, ['get', `${pin.name}@v${to}`], RELEASED);
-      changed.push({ name: pin.name, from: pin.spec, to });
+      const dir = join(root, dirname(pin.manifest));
+      // A replaced module builds from its replacement whatever the requirement says; the release takes its place.
+      if (!pin.range) goOrThrow(tools, dir, ['mod', 'edit', `-dropreplace=${pin.name}`]);
+      goOrThrow(tools, dir, ['get', `${pin.name}@v${to}`], RELEASED);
+      moved.add(dir);
+      if (!changed.some((c) => c.name === pin.name)) changed.push({ name: pin.name, from: pin.spec, to });
     }
-    if (changed.length || entry) {
+    for (const dir of entry ? ownDirs(root).map((d) => join(root, d)) : moved) {
       // Into a directory of its own: a lone main package's binary would otherwise land in the repository.
       const out = mkdtempSync(join(tmpdir(), 'alpo-go-'));
-      const r = tools.go(root, ['build', '-o', `${out}/`, './...'], RELEASED);
+      const r = tools.go(dir, ['build', '-o', `${out}/`, './...'], RELEASED);
       rmSync(out, { recursive: true, force: true });
       if (!r.ok) throw new Error(`go build failed after the bump; package files put back:\n${r.stderr || r.stdout}`);
     }
@@ -130,13 +154,21 @@ export const go: Platform = {
   defaultPackages: (checkout) => [...modulesIn(checkout).keys()],
   pins(root, lib) {
     if (!existsSync(join(root, 'go.mod'))) return [];
-    return requires(readFileSync(join(root, 'go.mod'), 'utf8'))
-      .filter((r) => matches(lib.packages, r.module))
-      .map((r): Pin => {
-        const v = r.version.slice(1);
-        // A requirement is a minimum, and the version it names is the one the build selects.
-        return { manifest: 'go.mod', name: r.module, spec: r.version, range: `>=${v}`, exact: v, locked: v };
-      });
+    return ownDirs(root).flatMap((dir) => {
+      const manifest = join(dir, 'go.mod');
+      const text = readFileSync(join(root, manifest), 'utf8');
+      const replaced = replaces(text);
+      return requires(text)
+        .filter((r) => matches(lib.packages, r.module))
+        .map((r): Pin => {
+          const by = replaced.get(r.module);
+          // A replaced module builds from its replacement, which no release range describes.
+          if (by) return { manifest, name: r.module, spec: by };
+          const v = r.version.slice(1);
+          // A requirement is a minimum, and the version it names is the one the build selects.
+          return { manifest, name: r.module, spec: r.version, range: `>=${v}`, exact: v, locked: v };
+        });
+    });
   },
   latest: (name, { checkout, fresh }) => Promise.resolve(newest(checkout, name, fresh)),
   tags: (checkout, name, version) => [`${prefixOf(checkout, name)}v${version}`],
@@ -149,7 +181,7 @@ export const go: Platform = {
       if (prior?.created) entry.created = prior.created;
       goOrThrow(tools, root, ['work', 'use', ...dirs]);
     } else {
-      goOrThrow(tools, root, ['work', 'init', '.', ...dirs]);
+      goOrThrow(tools, root, ['work', 'init', ...ownDirs(root).map((d) => (d === '.' ? d : `./${d}`)), ...dirs]);
       entry.created = [WORK];
     }
   },

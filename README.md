@@ -98,16 +98,17 @@ that package manager links natively; neither changes a manifest.
 | | SwiftPM | Go |
 |---|---|---|
 | packages | the checkout's identity: `perch` | its module paths: `github.com/orochi235/perch/v2` |
-| `link` | `swift package edit <id> --path <checkout>` | a `go.work` using `.` and the checkout, or `go work use` on the one already there |
+| `link` | `swift package edit <id> --path <checkout>` | a `go.work` using each of the repository's modules and the checkout, or `go work use` on the one already there |
 | `unlink` | `swift package unedit <id>` | deletes the `go.work` alpo made, or `go work edit -dropuse` |
 | latest | the checkout's newest stable `v1.2.3` or `1.2.3` tag | its newest stable `v1.2.3` tag of the major the module path names (`sub/v1.2.3` for a nested module) |
-| `bump` | rewrites the requirement in `Package.swift`, `swift package update`, `swift build` | `go get <module>@<version>`, `go build`, with `GOWORK=off` |
-| commits | `Package.swift`, and `Package.resolved` when it is tracked | `go.mod`, `go.sum` |
+| `bump` | rewrites the requirement in `Package.swift`, `swift package update`, `swift build` | `go get <module>@<version>` and `go build` in each module requiring it, with `GOWORK=off` |
+| commits | `Package.swift`, and `Package.resolved` when it is tracked | each module's `go.mod` and `go.sum` |
 | ignores | `Packages/`, where `edit` leaves its symlink | `go.work` and `go.work.sum`, unless the repository tracks a `go.work` |
 
 A Swift `path:` dependency on the library shows as `unpinned`; `link` refuses it, and `bump` turns it into a
 `url:` dependency on the checkout's origin (GitHub's over https) at the release. A requirement keeps its shape
-when it moves: `from:` stays `from:`, `exact:` stays `exact:`, `.upToNextMinor` stays itself.
+when it moves: `from:` stays `from:`, `exact:` stays `exact:`, `.upToNextMinor` stays itself. A Go module a
+`replace` directive points elsewhere shows as `unpinned` too, and `bump` drops the `replace` before its `go get`.
 Xcode resolves packages on its own and does not see `swift package edit`.
 
 ## After a release
