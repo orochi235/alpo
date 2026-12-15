@@ -2,19 +2,11 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ALPO } from './config.ts';
 import { activeLinks, peersOf } from './links.ts';
+import { installed } from './workspaces.ts';
 import { type Paths, pathsIn, sharedTsconfig } from './tsconfigs.ts';
 
 /** How a consumer's tsconfig names the file alpo writes its links' types into. */
 export const EXTENDS = '@msb235/alpo/tsconfig.json';
-
-/** The nearest `node_modules/<name>` at or above `from`, symlinks resolved. */
-function installed(from: string, name: string): string | undefined {
-  for (let dir = from; ; dir = dirname(dir)) {
-    const candidate = join(dir, 'node_modules', name);
-    if (existsSync(join(candidate, 'package.json'))) return realpathSync(candidate);
-    if (dirname(dir) === dir) return undefined;
-  }
-}
 
 /** The file an export target's types come from: its `types` condition, the `.d.ts` beside its `.js`, or the
  *  TypeScript source it names directly. */

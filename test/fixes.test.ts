@@ -6,8 +6,9 @@ import { test } from 'node:test';
 import { readConfig, readLocal } from '../src/config.ts';
 import { registered, writeCache } from '../src/home.ts';
 import { joinLib, leaveLib } from '../src/join.ts';
-import { bump, checkoutOf, link, status, unlink } from '../src/ops.ts';
+import { bump, checkoutOf, link, linkPeerMisses, status, unlink } from '../src/ops.ts';
 import { activeLinks, peersOf } from '../src/vite.ts';
+import { peerMisses } from '../src/links.ts';
 import { manifests } from '../src/workspaces.ts';
 import { git } from '../src/sh.ts';
 import { commitAll, library, put, repo, scratch, stubTools } from './helpers.ts';
@@ -295,4 +296,36 @@ test('join wires a vite config with no manifest beside it, adding alpo to the ne
   assert.doesNotMatch(r.stdout, /node_modules/);
   assert.match(readFileSync(join(root, 'outlets/web/vite.config.ts'), 'utf8'), /plugins: \[alpo\(\)\]/);
   assert.ok(read(join(root, 'package.json')).devDependencies['@msb235/alpo']);
+});
+
+test('link names each peer range the app’s copy misses, taking a linked peer’s version from its checkout', () => {
+  const dir = scratch();
+  const lib = join(dir, 'lib');
+  repo(lib, {
+    'package.json': { name: 'lib-root', private: true, workspaces: ['packages/*'] },
+    'packages/a/package.json': {
+      name: '@lib/a',
+      version: '1.0.0',
+      peerDependencies: { blits: '^1.11.0', react: '^19.0.0', opt: '^1.0.0', '@lib/b': '^2.0.0' },
+      peerDependenciesMeta: { opt: { optional: true } },
+    },
+    'packages/b/package.json': { name: '@lib/b', version: '1.0.0' },
+  });
+  const root = join(dir, 'app');
+  repo(root, {
+    'package.json': { name: 'app', private: true, dependencies: { '@lib/a': '1.0.0' } },
+    'node_modules/blits/package.json': { name: 'blits', version: '1.8.2' },
+    'node_modules/react/package.json': { name: 'react', version: '19.1.0' },
+  });
+  joinLib(root, 'lib', { repo: lib, via: 'vite' });
+  link(root, 'lib', {}, stubTools());
+  assert.deepEqual(linkPeerMisses(root, 'lib'), [
+    '@lib/a wants @lib/b ^2.0.0, and the app has 1.0.0',
+    '@lib/a wants blits ^1.11.0, and the app has 1.8.2',
+  ]);
+  const a = new Map([['@lib/a', join(lib, 'packages/a')]]);
+  assert.deepEqual(
+    peerMisses(root, a).map((m) => [m.peer, m.found]),
+    [['@lib/b', undefined], ['blits', '1.8.2']],
+  );
 });

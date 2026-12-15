@@ -1,5 +1,5 @@
-import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join, relative, sep } from 'node:path';
+import { existsSync, globSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, relative, sep } from 'node:path';
 
 export interface Manifest {
   /** The manifest's directory. */
@@ -71,3 +71,12 @@ export function setSpec(m: Manifest, name: string, spec: string) {
 
 export const writeManifest = (m: Manifest) =>
   writeFileSync(join(m.dir, 'package.json'), `${JSON.stringify(m.json, null, m.indent)}\n`);
+
+/** The nearest `node_modules/<name>` at or above `from`, symlinks resolved. */
+export function installed(from: string, name: string): string | undefined {
+  for (let dir = from; ; dir = dirname(dir)) {
+    const candidate = join(dir, 'node_modules', name);
+    if (existsSync(join(candidate, 'package.json'))) return realpathSync(candidate);
+    if (dirname(dir) === dir) return undefined;
+  }
+}

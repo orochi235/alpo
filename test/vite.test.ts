@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { createLogger, createServer } from 'vite';
 import { joinLib } from '../src/join.ts';
 import { link, unlink } from '../src/ops.ts';
 import { alpo } from '../src/vite.ts';
@@ -153,4 +153,23 @@ test('servers sharing one plugin, as vitest projects do, leave no watch holding 
   const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: join(import.meta.dirname, '..'), timeout: 15_000 });
   assert.equal(run.signal, null, `the process was still alive after 15 s: ${run.stderr}`);
   assert.equal(run.status, 0, String(run.stderr));
+});
+
+test('the dev server warns of each peer range a linked package declares that the app misses', async () => {
+  const dir = scratch();
+  const lib = join(dir, 'lib');
+  const app = join(dir, 'app');
+  repo(lib, { 'package.json': { name: '@lib/a', version: '1.0.0', peerDependencies: { blits: '^1.11.0' } } });
+  repo(app, {
+    'package.json': { name: 'app', devDependencies: { vite: '*', '@lib/a': '1.0.0' } },
+    'node_modules/blits/package.json': { name: 'blits', version: '1.8.2' },
+  });
+  joinLib(app, 'lib', { repo: lib, via: 'vite' });
+  link(app, 'lib', {}, stubTools());
+  const warned: string[] = [];
+  const logger = createLogger('silent');
+  logger.warn = (msg) => void warned.push(msg);
+  const server = await createServer({ root: app, configFile: false, customLogger: logger, plugins: [alpo()] });
+  await server.close();
+  assert.deepEqual(warned, ['alpo: @lib/a wants blits ^1.11.0, and the app has 1.8.2']);
 });

@@ -1,9 +1,5 @@
 # TODO
 
-- **`link` should check the checkout's peer dependencies against the app's installs.** Linking skulkr's dashboard
-  to weasel `main` (2026-12-11) passed silently, though weasel's animator needs `@msb235/blits` ^1.11.0 and the
-  app had 1.8.2; the page then failed at load on a missing `LAYER` export. `link`, and each dev-server start
-  while linked, should name every peer range the app's installed version falls outside.
 - **Move brent and colm onto alpo.** Both take perch as `.package(path: "../perch")`, and colm takes brent the
   same way; `alpo join perch` then `alpo bump perch` moves perch onto 2.6.0, which carries PerchKit (checked
   on a scratch app, 2026-11-25). brent has no release tags yet, so colm's link to it has nothing to bump to.
@@ -28,3 +24,7 @@
   error but casts too wide: across weasel's 68 packages it names TypeScript, playwright-core and
   `@msb235/blits` (which blits aliases to its own source). Only the dependencies of linked packages the app
   reaches should go in, minus anything the app aliases; the attempt is `git stash` "depsOf prebundle attempt".
+- **The vite restart test fails on studio.** "the dev server restarts when a link changes and reloads once a
+  checkout's dist settles" sees no `full-reload` within 3000 ms there ("saw []"), at `c0e669a` and after, while it
+  passes on this Mac (2026-12-15). The recursive watch on the checkout never fires for the `dist` writes on that
+  node; whether that's the node's tmpdir, FSEvents, or the 1500 ms quiet window under load is unknown.

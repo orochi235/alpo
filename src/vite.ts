@@ -1,8 +1,8 @@
 import { existsSync, type FSWatcher, readFileSync, watch } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { type Plugin, searchForWorkspaceRoot } from 'vite';
 import { CONFIG, findRoot, LOCAL, tildify } from './config.ts';
-import { type ActiveLink, activeLinks, linkFor, peersOf, served, servedDirs } from './links.ts';
+import { type ActiveLink, activeLinks, describeMiss, linkFor, type PeerMiss, peerMisses, peersOf, served, servedDirs } from './links.ts';
 import { writeTypePaths } from './typepaths.ts';
 
 export { activeLinks, peersOf, sourceOf } from './links.ts';
@@ -29,6 +29,7 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
   let active: ActiveLink[] = [];
   let root: string | undefined;
   let loaded = '';
+  let misses: PeerMiss[] = [];
   // One plugin instance can serve several servers (vitest's projects share a plugin list), so every
   // server's watches are kept, and none holds the process open.
   const watching = new Set<FSWatcher>();
@@ -47,6 +48,7 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
       writeTypePaths(root);
       active = activeLinks(root);
       if (!active.length) return;
+      misses = peerMisses(resolve(user.root ?? process.cwd()), new Map(active.flatMap((a) => [...a.packages])));
       return {
         // Prebundled, a checkout's build would be frozen at startup; the exclusion also changes the
         // config hash, so vite cannot reuse bundles it made from npm's copy.
@@ -62,6 +64,7 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
         const why = a.reason ? ` (for "${a.reason}")` : '';
         config.logger.info(`alpo: serving ${a.lib}${a.sourceDirs ? "'s source" : ''} from ${tildify(a.checkout)}${why}`);
       }
+      for (const m of misses) config.logger.warn(`alpo: ${describeMiss(m)}`);
     },
     configureServer(server) {
       if (!root) return;

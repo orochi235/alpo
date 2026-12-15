@@ -5,6 +5,7 @@ import {
   type LibConfig,
   type Link,
   libOf,
+  matches,
   readConfig,
   readLocal,
   tildify,
@@ -14,11 +15,13 @@ import {
 } from './config.ts';
 import { type BumpResult, checkoutOf, linkedCheckout, type Platform, realTools } from './platform.ts';
 import { go } from './platforms/go.ts';
-import { node } from './platforms/node.ts';
+import { node, pinsOf } from './platforms/node.ts';
 import { swift } from './platforms/swift.ts';
 import { contains, fetchTags, offTrunk, tagFor } from './release.ts';
 import { git } from './sh.ts';
+import { activeLinks, describeMiss, peerMisses } from './links.ts';
 import { writeTypePaths } from './typepaths.ts';
+import { packagesIn } from './workspaces.ts';
 
 export { type BumpResult, bumpMessage, checkoutOf, realTools, Skip, type Tools } from './platform.ts';
 export { pinsOf } from './platforms/node.ts';
@@ -60,6 +63,23 @@ export function link(
   writeLocal(root, local);
   syncTypes(root, lib);
   return entry;
+}
+
+/**
+ * The peer ranges an npm library's linked packages declare that the app misses, checked from each manifest
+ * taking one of them; for a vite link, other vite links supply their packages as the dev server would.
+ */
+export function linkPeerMisses(root: string, name: string): string[] {
+  const lib = libOf(readConfig(root), name);
+  if (platformOf(lib.via) !== node) return [];
+  const entry = readLocal(root).links[name];
+  if (!entry) return [];
+  const checkout = linkedCheckout(root, lib, entry);
+  const packages = new Map([...packagesIn(checkout)].filter(([n]) => matches(lib.packages, n)));
+  const supplied = new Map([...(lib.via === 'vite' ? activeLinks(root, { env: false }).flatMap((a) => [...a.packages]) : []), ...packages]);
+  const froms = [...new Set(pinsOf(root, lib).map((p) => p.m.dir))];
+  const lines = (froms.length ? froms : [root]).flatMap((from) => peerMisses(from, packages, supplied).map(describeMiss));
+  return [...new Set(lines)];
 }
 
 export function unlink(root: string, name: string, tools = realTools) {

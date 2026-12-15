@@ -30,7 +30,9 @@ each.
 `bump` leaves a range alone when it already admits the target and the lockfile installs it, which is exactly when
 `ls` calls it current; anything else, and everything under `--exact`, is pinned exactly. `link --needs <rev>`
 (repeatable) names the commits being waited on when `HEAD` is not the right answer. A relative `--repo` is taken
-from the repository root.
+from the repository root. For an npm library, `link` names every peer range a linked package declares that the
+app's copy falls outside, a linked peer counting at its checkout's version; the vite plugin warns of the same at
+each dev-server start.
 
 | File | Tracked | Holds |
 |---|---|---|

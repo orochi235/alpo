@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { ALPO, findRoot, readConfig, tildify, VIAS, type Via } from './config.ts';
 import { registered } from './home.ts';
 import { joinLib, leaveLib, unwiredViteConfigs } from './join.ts';
-import { bump, link, platformOf, Skip, status, unlink } from './ops.ts';
+import { bump, link, linkPeerMisses, platformOf, Skip, status, unlink } from './ops.ts';
 import { depTable, libTable } from './report.ts';
 import { check, sweep } from './sweep.ts';
 import { EXTENDS } from './typepaths.ts';
@@ -107,7 +107,9 @@ async function main() {
     case 'link': {
       const entry = link(here(), need(), { for: flags.for, needs: flags.needs, from: flags.from });
       const where = entry.from ? ` from ${entry.from}` : '';
-      return console.log(`linked ${lib}${where}, waiting on ${entry.needs.map((s) => s.slice(0, 9)).join(', ')}`);
+      console.log(`linked ${lib}${where}, waiting on ${entry.needs.map((s) => s.slice(0, 9)).join(', ')}`);
+      for (const line of linkPeerMisses(here(), need())) console.log(`  ${line}`);
+      return;
     }
     case 'unlink':
       return console.log(unlink(here(), need()) ? `unlinked ${lib}` : `${lib} was not linked`);

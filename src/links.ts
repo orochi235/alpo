@@ -1,7 +1,8 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { expandHome, matches, packageOf, readConfig, readLocal, tildify } from './config.ts';
-import { packagesIn } from './workspaces.ts';
+import { satisfies, validRange } from 'semver';
+import { installed, packagesIn } from './workspaces.ts';
 
 /** A library this repository is serving from its checkout right now. */
 export interface ActiveLink {
@@ -48,6 +49,44 @@ export function peersOf(active: ActiveLink[]): string[] {
     }
   return [...peers].sort();
 }
+
+/** A peer range a linked package declares that the copy the app resolves falls outside, or that nothing answers. */
+export interface PeerMiss {
+  pkg: string;
+  peer: string;
+  range: string;
+  /** The version the app resolves, undefined when it has none. */
+  found?: string;
+}
+
+const versionAt = (dir: string): string | undefined =>
+  (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { version?: string }).version;
+
+/**
+ * The peer ranges `packages` (linked packages, by name, with their directories) declare that the app at `from`
+ * misses. A peer some link supplies resolves to that checkout's copy, as vite and a `file` install serve it; any
+ * other to the nearest installed one. An optional peer nothing answers is no miss; a range semver can't read is skipped.
+ */
+export function peerMisses(from: string, packages: Map<string, string>, supplied: Map<string, string> = packages): PeerMiss[] {
+  const misses: PeerMiss[] = [];
+  for (const [pkg, dir] of packages) {
+    const json = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
+      peerDependencies?: Record<string, string>;
+      peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+    };
+    for (const [peer, range] of Object.entries(json.peerDependencies ?? {})) {
+      if (!validRange(range)) continue;
+      const at = supplied.get(peer) ?? installed(from, peer);
+      const found = at && versionAt(at);
+      if (!found && json.peerDependenciesMeta?.[peer]?.optional) continue;
+      if (!found || !satisfies(found, range, { includePrerelease: true })) misses.push({ pkg, peer, range, ...(found ? { found } : {}) });
+    }
+  }
+  return misses.sort((a, b) => a.pkg.localeCompare(b.pkg) || a.peer.localeCompare(b.peer));
+}
+
+export const describeMiss = ({ pkg, peer, range, found }: PeerMiss): string =>
+  `${pkg} wants ${peer} ${range}, and the app has ${found ?? 'none'}`;
 
 const SOURCE_EXTS = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs'];
 
