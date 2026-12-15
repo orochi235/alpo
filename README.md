@@ -47,7 +47,7 @@ Nothing in the manifests changes when you link. `join` loads the plugin in every
 adds `@msb235/alpo` to the devDependencies of the nearest manifest at or above it; a config built in a function gets the wiring line printed
 instead, to add by hand. With the plugin loaded, a linked library's imports resolve from its checkout's
 root, so the checkout's own workspace links answer them and each package's `exports` apply. Its packages are kept
-out of prebundling, their peer dependencies are deduped to the app's copy, the checkout joins `server.fs.allow`, the page reloads when a `dist` is rewritten, and the
+out of prebundling, their peer dependencies are deduped to the app's copy (and the app's own `resolve.dedupe` loses any linked package, which it would otherwise take from npm), the checkout joins `server.fs.allow`, the page reloads when a `dist` is rewritten, and the
 server restarts itself when you link or unlink.
 
 ```ts

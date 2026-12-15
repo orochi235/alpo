@@ -17,14 +17,7 @@
   iconfab, fiddy, astv, collego, klieg, and blinken's weasel link are on alpo. flatly and lbx-editor take
   everything from npm and have no linking code to replace. brainhouse's `file:../../icehouse` is not alpo's
   case: icehouse is unpublished, so no release will ever carry it.
-- **A vite link leaves the linked packages' CommonJS dependencies unconverted.** The plugin excludes every linked
-  package from `optimizeDeps`, so vite never prebundles what they import: blits' playground linked to weasel
-  fails in the browser with "polygon-clipping.umd.js does not provide an export named 'default'"
-  (2026-12-11). Adding each linked package's `dependencies` to `optimizeDeps.include` as `pkg > dep` fixes that
-  error but casts too wide: across weasel's 68 packages it names TypeScript, playwright-core and
-  `@msb235/blits` (which blits aliases to its own source). Only the dependencies of linked packages the app
-  reaches should go in, minus anything the app aliases; the attempt is `git stash` "depsOf prebundle attempt".
-- **The vite restart test fails on studio.** "the dev server restarts when a link changes and reloads once a
-  checkout's dist settles" sees no `full-reload` within 3000 ms there ("saw []"), at `c0e669a` and after, while it
-  passes on this Mac (2026-12-15). The recursive watch on the checkout never fires for the `dist` writes on that
+- **The vite restart test fails intermittently on studio.** "the dev server restarts when a link changes and
+  reloads once a checkout's dist settles" saw no `full-reload` within 3000 ms there ("saw []") in three of four runs
+  on 2026-12-15, `c0e669a` included, and passes on this Mac. The recursive watch on the checkout never fires for the `dist` writes on that
   node; whether that's the node's tmpdir, FSEvents, or the 1500 ms quiet window under load is unknown.

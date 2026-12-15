@@ -173,3 +173,33 @@ test('the dev server warns of each peer range a linked package declares that the
   await server.close();
   assert.deepEqual(warned, ['alpo: @lib/a wants blits ^1.11.0, and the app has 1.8.2']);
 });
+
+test('a linked package the app dedupes still resolves from the checkout', async () => {
+  const dir = scratch();
+  const lib = join(dir, 'lib');
+  const app = join(dir, 'app');
+  library(lib);
+  put(lib, { 'node_modules/@lib/a/package.json': { name: '@lib/a', exports: { '.': './dist/index.js' } } });
+  put(lib, { 'node_modules/@lib/a/dist/index.js': 'export const a = 1;\n' });
+  repo(app, {
+    'package.json': { name: 'app', devDependencies: { vite: '*', '@lib/a': '1.0.0' } },
+    'node_modules/@lib/a/package.json': { name: '@lib/a', exports: { '.': './dist/index.js' } },
+    'node_modules/@lib/a/dist/index.js': 'export const a = 0;\n',
+  });
+  joinLib(app, 'lib', { repo: lib, via: 'vite' });
+  link(app, 'lib', {}, stubTools());
+  const server = await createServer({
+    root: app,
+    configFile: false,
+    logLevel: 'silent',
+    resolve: { dedupe: ['@lib/a', 'react'] },
+    plugins: [alpo()],
+  });
+  try {
+    const id = (await server.pluginContainer.resolveId('@lib/a', join(app, 'main.js')))?.id;
+    assert.ok(id?.startsWith(realpathSync(lib)), String(id));
+    assert.ok(server.config.resolve.dedupe.includes('react'));
+  } finally {
+    await server.close();
+  }
+});

@@ -65,6 +65,15 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
         config.logger.info(`alpo: serving ${a.lib}${a.sourceDirs ? "'s source" : ''} from ${tildify(a.checkout)}${why}`);
       }
       for (const m of misses) config.logger.warn(`alpo: ${describeMiss(m)}`);
+      // Vite resolves a deduped package from the app's root, which would serve npm's copy of a linked one: the
+      // app's own `dedupe` may list a library it also links. Spliced in place, where the resolver holds the arrays.
+      const linked = new Set(active.flatMap((a) => [...a.packages.keys()]));
+      const lists = [config.resolve.dedupe, ...Object.values(config.environments ?? {}).map((e) => e.resolve?.dedupe)];
+      const dropped = new Set<string>();
+      for (const list of new Set(lists))
+        for (let i = (list?.length ?? 0) - 1; i >= 0; i--)
+          if (linked.has(list![i])) dropped.add(list!.splice(i, 1)[0]);
+      if (dropped.size) config.logger.info(`alpo: not deduping ${[...dropped].sort().join(', ')} while linked`);
     },
     configureServer(server) {
       if (!root) return;
