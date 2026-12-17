@@ -69,7 +69,7 @@
     "@types/semver": "^7.8.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8"
+    "vite": "^8.4.4"
   },
   "dependencies": {
     "magicast": "^0.5.5",
