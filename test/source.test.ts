@@ -99,3 +99,17 @@ test('a package is stale when its source is newer than its build', () => {
   assert.equal(isStale(join(lib, 'packages/b')), true);
   assert.equal(isStale(join(lib, 'packages/c')), false);
 });
+
+test('an alias naming a directory finds the index in it, after a file of that name', () => {
+  const { at, sources } = checkout(
+    { '.': './dist/index.js' },
+    {
+      'packages/a/src/core/caps/index.ts': '',
+      'packages/a/src/core/hand/index.ts': '',
+      'packages/a/src/core/hand.tsx': '',
+      'tsconfig.json': { compilerOptions: { paths: { 'core/*': ['./packages/a/src/core/*'] } } },
+    },
+  );
+  assert.equal(sources().alias('core/caps'), at('packages/a/src/core/caps/index.ts'));
+  assert.equal(sources().alias('core/hand'), at('packages/a/src/core/hand.tsx'));
+});

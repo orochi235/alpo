@@ -105,7 +105,9 @@ There is nothing to turn on before a change or off after a release. It is for `v
   so on. The nearest to the repository wins, loops end, and the repository is never its own library, from any of its
   worktrees. `alpo active [--json]` prints the result.
 - **It serves source**, so an edit shows with no build. Source is found through the library's shared tsconfig
-  `paths`, then by `dist/<path>.js` to `src/<path>`. If any JavaScript export has no source, the whole library is
+  `paths`, then by `dist/<path>.js` to `src/<path>`, and the library's files can use its own path aliases. Vite
+  looks for a CSS preprocessor only in the app, so one taking a library with `.less` files (weasel's labkit) needs
+  `less` as a devDependency. If any JavaScript export has no source, the whole library is
   served from `dist`, since a mix would load some modules twice; `"serve": "dist"` asks for that. A library lists an
   export that is meant to be a bundle under a top-level `dist` in its own `.alpo.json`:
   `"dist": ["klieg/element/standalone"]`.

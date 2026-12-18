@@ -71,9 +71,9 @@ export function sourcesOf(checkout: string, packages: Map<string, string>, exemp
   const fromDist = new Set(exempt);
   const pkgs = new Map([...packages].map(([name, dir]) => [name, readPackage(realpathSync(dir))]));
 
-  /** `file` itself when it is the checkout's source, or with the extension it lacks. */
+  /** `file` itself when it is the checkout's source, or with the extension it lacks, or the index in it. */
   const accept = (file: string): string | undefined => {
-    const found = [file, ...SOURCE_EXTS.map((ext) => file + ext)].find(isFile);
+    const found = [file, ...SOURCE_EXTS.map((ext) => file + ext), ...SOURCE_EXTS.map((ext) => join(file, `index${ext}`))].find(isFile);
     if (!found || !SCRIPT.test(found) || DECLARATION.test(found)) return undefined;
     const real = realpathSync(found);
     return real.startsWith(root + sep) && !real.slice(root.length).split(sep).includes('dist') ? real : undefined;

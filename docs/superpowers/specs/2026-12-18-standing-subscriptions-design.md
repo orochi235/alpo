@@ -91,6 +91,10 @@ To find an export's source, alpo tries the checkout's shared tsconfig `paths`, t
 (`@weasel-js/core/math`, for one), and its `tsconfig.base.json` already carries a generated map of them. An export
 that is not JavaScript, such as `@weasel-js/ui/style.css`, comes from `dist` either way.
 
+A library's files may import through path aliases of its own (weasel's `core/*`), so an import from a checkout served
+from source is also looked up in that checkout's `paths`. Vite finds a CSS preprocessor only from the app, so an app
+taking labkit's `.less` files needs `less` installed. Both came out of the trial on 2026-12-18.
+
 If any JavaScript export of a package the repository takes has no source, the whole library is served from `dist`,
 and the dev server names the exports responsible. A library can exempt a
 self-contained bundle by listing the export under a top-level `"dist"` in its own `.alpo.json`; klieg needs that
