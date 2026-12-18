@@ -7,6 +7,7 @@ import { registered } from './home.ts';
 import { joinLib, leaveLib, unwiredViteConfigs } from './join.ts';
 import { envKey } from './links.ts';
 import { bump, link, linkPeerMisses, platformOf, Skip, status, subscribe, unlink, unsubscribe } from './ops.ts';
+import { runReleased } from './released.ts';
 import { depTable, libTable } from './report.ts';
 import { check, sweep } from './sweep.ts';
 import { EXTENDS, staleTypes, writeTypePaths } from './typepaths.ts';
@@ -31,6 +32,8 @@ const USAGE = `alpo — serve a library from its checkout until a release carrie
   alpo sweep [<lib>]      bump every signed-up repo whose link a release now covers
   alpo ls [--deps]        every signed-up repo: pins, links, and what the latest release covers;
                           --deps gives each package its own row, by manifest
+  alpo released -- <command>
+                          run it against what npm installed, types included, links and subscriptions aside
   alpo types              point tsc at what is linked and subscribed to, and name the packages whose build is old
   alpo check              one line per covered link in this repo (for a SessionStart hook)
   alpo --version`;
@@ -153,6 +156,10 @@ async function main() {
       if (!all.length) return console.log('nothing has joined yet');
       return console.log(flags.deps ? depTable(all) : libTable(all));
     }
+    case 'released':
+      if (!lib) throw new Error('usage: alpo released -- <command>');
+      process.exitCode = await runReleased(here(), positionals.slice(1));
+      return;
     case 'types': {
       const root = here();
       writeTypePaths(root);

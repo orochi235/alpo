@@ -18,6 +18,7 @@ import { type BumpResult, checkoutOf, linkedCheckout, type Platform, realTools }
 import { go } from './platforms/go.ts';
 import { node, pinsOf } from './platforms/node.ts';
 import { swift } from './platforms/swift.ts';
+import { withReleased } from './released.ts';
 import { contains, fetchTags, offTrunk, tagFor } from './release.ts';
 import { git } from './sh.ts';
 import { activeLinks, describeMiss, peerMisses } from './links.ts';
@@ -109,7 +110,9 @@ export async function bump(
   const lib = libOf(readConfig(root), name);
   const local = readLocal(root);
   const entry = local.links[name];
-  const r = await platformOf(lib.via).bump(root, name, lib, linkedCheckout(root, lib, entry), entry, opts, tools);
+  const move = () => platformOf(lib.via).bump(root, name, lib, linkedCheckout(root, lib, entry), entry, opts, tools);
+  // Otherwise the typecheck would read the checkout's types, and pass on what the release lacks.
+  const r = await (lib.via === 'vite' ? withReleased(root, move) : move());
   delete local.links[name];
   writeLocal(root, local);
   syncTypes(root, lib);
