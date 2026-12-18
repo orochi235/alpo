@@ -15,13 +15,20 @@ export interface LibConfig {
   /** The library's checkout; `~/` is the home directory. */
   repo: string;
   via: Via;
-  /** `source` serves a vite link's `src` in place of the `dist` built from it; unset, `dist`. */
-  serve?: 'source';
+  /**
+   * `source` serves a vite link's `src` in place of the `dist` built from it. Unset, a link serves `dist`, and a
+   * subscription serves source where every export has some.
+   */
+  serve?: 'source' | 'dist';
+  /** Whether development always takes this library from its checkout, with no link made. */
+  subscribe?: true;
 }
 
 /** `.alpo.json`, committed: which libraries this repository takes, and from where. */
 export interface Config {
   libs: Record<string, LibConfig>;
+  /** As a library: the import specifiers always served from `dist`, such as a bundle with no source file of its own. */
+  dist?: string[];
 }
 
 export interface Link {

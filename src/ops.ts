@@ -11,6 +11,7 @@ import {
   tildify,
   today,
   type Via,
+  writeConfig,
   writeLocal,
 } from './config.ts';
 import { type BumpResult, checkoutOf, linkedCheckout, type Platform, realTools } from './platform.ts';
@@ -113,6 +114,32 @@ export async function bump(
   writeLocal(root, local);
   syncTypes(root, lib);
   return r;
+}
+
+/** Refuses a subscription to a library the repository does not take through vite. */
+export function requireVite(name: string, lib: LibConfig) {
+  if (lib.via !== 'vite') throw new Error(`subscribing to ${name} needs --via vite; this repository takes it via ${lib.via}`);
+}
+
+/** Takes the library from its checkout in development from now on, with no link to make or drop. */
+export function subscribe(root: string, name: string) {
+  const config = readConfig(root);
+  const lib = libOf(config, name);
+  requireVite(name, lib);
+  lib.subscribe = true;
+  writeConfig(root, config);
+  syncTypes(root, lib);
+}
+
+/** Ends a subscription; false when there was none. */
+export function unsubscribe(root: string, name: string): boolean {
+  const config = readConfig(root);
+  const lib = libOf(config, name);
+  if (!lib.subscribe) return false;
+  delete lib.subscribe;
+  writeConfig(root, config);
+  syncTypes(root, lib);
+  return true;
 }
 
 export interface Status {

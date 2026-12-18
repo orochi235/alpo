@@ -2,7 +2,7 @@ import { existsSync, globSync, readFileSync, rmSync, writeFileSync } from 'node:
 import { basename, dirname, join } from 'node:path';
 import { ALPO, CONFIG, expandHome, type LibConfig, LOCAL, readConfig, readLocal, type Via, writeConfig } from './config.ts';
 import { register, unregister } from './home.ts';
-import { PLATFORMS, platformOf } from './ops.ts';
+import { PLATFORMS, platformOf, requireVite } from './ops.ts';
 import type { Platform } from './platform.ts';
 import { node, usesVite } from './platforms/node.ts';
 import { git } from './sh.ts';
@@ -56,7 +56,7 @@ function ignore(root: string, entries: string[]) {
 export function joinLib(
   root: string,
   lib: string,
-  opts: { repo?: string; packages?: string[]; via?: Via; serve?: 'source' },
+  opts: { repo?: string; packages?: string[]; via?: Via; serve?: 'source' | 'dist'; subscribe?: boolean },
 ): LibConfig {
   const repo = opts.repo ?? `~/src/${lib}`;
   const checkout = expandHome(repo, root);
@@ -65,15 +65,18 @@ export function joinLib(
     ? { via: opts.via, platform: platformOf(opts.via) }
     : viaFor(root, checkout, repo, packages);
   if (!existsSync(join(checkout, platform.marker))) throw new Error(`no package at ${repo}; pass --repo`);
+  const config = readConfig(root);
+  const subscribe = opts.subscribe || config.libs[lib]?.subscribe;
   const entry: LibConfig = {
     packages: packages ?? platform.defaultPackages(checkout, { root, via }),
     repo,
     via,
     ...(opts.serve ? { serve: opts.serve } : {}),
+    ...(subscribe ? { subscribe: true } : {}),
   };
   if (!entry.packages.length) throw new Error(`${repo} names no package to serve; pass --packages`);
   if (entry.serve && entry.via !== 'vite') throw new Error('--serve source needs --via vite: a file link installs the package as built');
-  const config = readConfig(root);
+  if (entry.subscribe) requireVite(lib, entry);
   config.libs[lib] = entry;
   writeConfig(root, config);
   ignore(root, [LOCAL, ...(platform.ignores?.(root) ?? [])]);

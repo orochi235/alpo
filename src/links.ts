@@ -16,7 +16,7 @@ export interface ActiveLink {
 }
 
 /** `ALPO_WEASEL=npm` turns a link off for one run; `ALPO_WEASEL=<path>` serves another checkout. */
-const envKey = (lib: string) => `ALPO_${lib.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`;
+export const envKey = (lib: string) => `ALPO_${lib.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`;
 
 /**
  * The vite links in force: as recorded, under any `ALPO_<LIB>` override for this run unless `env` is false,

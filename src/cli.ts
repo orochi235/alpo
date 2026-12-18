@@ -5,7 +5,8 @@ import { parseArgs } from 'node:util';
 import { ALPO, findRoot, readConfig, tildify, VIAS, type Via } from './config.ts';
 import { registered } from './home.ts';
 import { joinLib, leaveLib, unwiredViteConfigs } from './join.ts';
-import { bump, link, linkPeerMisses, platformOf, Skip, status, unlink } from './ops.ts';
+import { envKey } from './links.ts';
+import { bump, link, linkPeerMisses, platformOf, Skip, status, subscribe, unlink, unsubscribe } from './ops.ts';
 import { depTable, libTable } from './report.ts';
 import { check, sweep } from './sweep.ts';
 import { EXTENDS } from './typepaths.ts';
@@ -15,10 +16,13 @@ import { ownPaths, wireTsconfig } from './wiretypes.ts';
 
 const USAGE = `alpo — serve a library from its checkout until a release carries what you need
 
-  alpo join <lib> [--repo <path>] [--packages <glob>]... [--via vite|file|edit|work] [--serve source]
+  alpo join <lib> [--repo <path>] [--packages <glob>]... [--via vite|file|edit|work]
+                 [--serve source|dist] [--subscribe]
                           npm takes vite or file, SwiftPM edit, Go work; join picks from the repository
                           --serve source: a vite link serves the checkout's src, not its dist
   alpo leave <lib>
+  alpo subscribe <lib>    take it from its checkout in development until unsubscribed; builds and CI use npm
+  alpo unsubscribe <lib>
   alpo link <lib> [--for <reason>] [--needs <rev>]... [--from <checkout>]
                           --from serves another checkout (a worktree, say) until unlinked
   alpo unlink <lib>
@@ -39,6 +43,7 @@ function parse() {
         packages: { type: 'string', multiple: true },
         via: { type: 'string' },
         serve: { type: 'string' },
+        subscribe: { type: 'boolean' },
         for: { type: 'string' },
         needs: { type: 'string', multiple: true },
         from: { type: 'string' },
@@ -80,10 +85,10 @@ async function main() {
       const root = findRoot(process.cwd()) ?? process.cwd();
       const via = flags.via as Via | undefined;
       if (via && !VIAS.includes(via)) throw new Error(`--via is one of ${VIAS.join(', ')}`);
-      if (flags.serve && flags.serve !== 'source') throw new Error('--serve takes source; dist is the default');
-      const serve = flags.serve as 'source' | undefined;
-      const entry = joinLib(root, need(), { repo: flags.repo, packages: flags.packages, via, serve });
-      console.log(`${basename(root)} joined ${lib}: ${entry.packages.join(', ')} from ${entry.repo}, via ${entry.via}${entry.serve ? ', serving source' : ''}`);
+      if (flags.serve && flags.serve !== 'source' && flags.serve !== 'dist') throw new Error('--serve takes source or dist');
+      const serve = flags.serve as 'source' | 'dist' | undefined;
+      const entry = joinLib(root, need(), { repo: flags.repo, packages: flags.packages, via, serve, subscribe: flags.subscribe });
+      console.log(`${basename(root)} joined ${lib}: ${entry.packages.join(', ')} from ${entry.repo}, via ${entry.via}${entry.serve ? `, serving ${entry.serve}` : ''}${entry.subscribe ? ', subscribed' : ''}`);
       for (const p of platformOf(entry.via).pins(root, entry).filter((p) => !p.range))
         console.log(`  ${p.name} is ${p.spec} in ${p.manifest}: \`alpo bump ${lib}\` moves it onto a release`);
       if (entry.via !== 'vite') return;
@@ -111,8 +116,18 @@ async function main() {
       for (const line of linkPeerMisses(here(), need())) console.log(`  ${line}`);
       return;
     }
-    case 'unlink':
-      return console.log(unlink(here(), need()) ? `unlinked ${lib}` : `${lib} was not linked`);
+    case 'unlink': {
+      if (unlink(here(), need())) return console.log(`unlinked ${lib}`);
+      if (!readConfig(here()).libs[need()].subscribe) return console.log(`${lib} was not linked`);
+      return console.log(
+        `${lib} is subscribed, not linked: \`alpo unsubscribe ${lib}\` ends that, and ${envKey(need())}=npm turns it off for one run`,
+      );
+    }
+    case 'subscribe':
+      subscribe(here(), need());
+      return console.log(`subscribed to ${lib}`);
+    case 'unsubscribe':
+      return console.log(unsubscribe(here(), need()) ? `unsubscribed from ${lib}` : `${lib} was not subscribed`);
     case 'bump': {
       const roots = flags.all
         ? registered().filter((r) => need() in readConfig(r).libs)
