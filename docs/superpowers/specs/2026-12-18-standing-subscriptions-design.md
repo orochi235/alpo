@@ -87,9 +87,6 @@ If any JavaScript export of a package the repository takes has no source, the wh
 and the dev server names the exports responsible. `"serve": "dist"` chooses that outright. For anything served from
 `dist`, the dev server warns when the package's source is newer than its build.
 
-Source can need constants its own build supplies (`__WEASEL_CORE_VERSION__`). A library lists those under a
-top-level `define` in its own `.alpo.json`, and the vite plugin adds them to the app's.
-
 Explicit links keep today's `serve` behavior, so nothing changes for a repository that does not subscribe.
 
 ### Types
@@ -113,6 +110,14 @@ at startup.
   it; only a check against npm can say that.
 - `alpo check` reports a subscribed repository whose pins are behind.
 
+### Fleet runs
+
+`onto test` does not carry alpo's libraries to the node (the P1 at the top of onto's `docs/TODO.md`). A subscribed
+repository tested there would get npm's copy, or whatever old checkout sits at `~/src/<lib>` on that node. alpo's
+part is `alpo active --json`: the resolved set, chain included, with each library's checkout and packages. onto's
+part, sending those checkouts and using them, is separate work in onto. Until it lands, a fleet run
+of a subscribed repository sets `ALPO=npm`, so it tests the released libraries and never a stale checkout.
+
 ### Known costs
 
 - A library broken mid-edit breaks every subscribed app until it is fixed; `ALPO_<LIB>=npm` is the way around it.
@@ -130,7 +135,7 @@ the rest.
 
 The existing scratch-repository tests cover resolution. New cases: the chain, a loop, a worktree of the
 repository, a missing checkout, `CI`, `vite build` ignoring a subscription, a library falling back to `dist`
-whole, source found through `paths`, `define`, sweep keeping the subscription, and bump typechecking against npm.
+whole, source found through `paths`, sweep keeping the subscription, and bump typechecking against npm.
 
 ## Left to the builder
 
