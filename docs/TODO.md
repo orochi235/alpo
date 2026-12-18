@@ -1,5 +1,8 @@
 # TODO
 
+- **Only `via: vite` libraries can be subscribed to.** A `file`, SwiftPM, or Go library still has to be linked and
+  unlinked. Go's `go.work` and SwiftPM's `edit` already persist, so a subscription there would mostly mean `bump`
+  putting the link back.
 - **Move brent and colm onto alpo.** Both take perch as `.package(path: "../perch")`, and colm takes brent the
   same way; `alpo join perch` then `alpo bump perch` moves perch onto 2.6.0, which carries PerchKit (checked
   on a scratch app, 2026-11-25). brent has no release tags yet, so colm's link to it has nothing to bump to.

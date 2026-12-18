@@ -4,7 +4,8 @@
 
 When a project needs an unreleased change in one of your libraries, alpo serves that library from its local
 checkout, records which commits the project is waiting on, and moves the project's pins once a release contains
-them. It replaces the per-repo `WEASEL=` / `BLITS=` / `file:` arrangements, which each repo did its own way and
+them. Projects developed together can subscribe instead: development always uses the checkout, and what ships uses
+npm. It replaces the per-repo `WEASEL=` / `BLITS=` / `file:` arrangements, which each repo did its own way and
 none of which knew when to stop.
 
 ## Install
@@ -21,6 +22,9 @@ alpo join weasel                        # once: writes .alpo.json, registers the
 alpo link weasel --for "F2 Glass lens"  # serve ~/src/weasel; waits on its current HEAD
 alpo unlink weasel                      # back to npm
 alpo bump weasel [1.20.0] [--exact]     # move pins, npm install, typecheck, commit the package files
+
+alpo subscribe weasel                   # or take it from ~/src/weasel in development, always
+alpo unsubscribe weasel
 ```
 
 `join` takes the packages the checkout publishes (for a `vite` link, its private ones when it publishes none), as
@@ -36,7 +40,7 @@ each dev-server start.
 
 | File | Tracked | Holds |
 |---|---|---|
-| `.alpo.json` | yes | which libraries the repo takes: package globs, checkout, `via` |
+| `.alpo.json` | yes | which libraries the repo takes: package globs, checkout, `via`, and whether it subscribes |
 | `.alpo.local.json` | no (`join` ignores it) | what this checkout is linked to now, why, and the commits it needs |
 | `~/.alpo/registry.json` | — | every repo that has joined something |
 | `~/.alpo/cache.json` | — | npm `latest` per package and each checkout's last tag fetch, an hour each; one entry per package |
@@ -84,6 +88,40 @@ An esbuild build beside the dev server (a script bundling a player or a worker, 
 with `import { alpo } from '@msb235/alpo/esbuild'` in its `plugins`. Outside any bundler, `activeLinks(root)`
 from `@msb235/alpo` says which libraries are linked, from which checkout, and whether as source.
 
+### Subscriptions
+
+`alpo subscribe <lib>` (or `join --subscribe`) suits projects that are developed together and released in batches.
+There is nothing to turn on before a change or off after a release. It is for `via: vite` libraries.
+
+| Where | Subscription | Link |
+|---|---|---|
+| vite dev server, vitest | yes | yes |
+| `vite build` | no | yes, with a warning |
+| esbuild plugin | with `alpo({ subscriptions: true })` | yes |
+| tsc | yes | yes |
+| `CI` set, or no checkout there | no | yes; a missing checkout is an error |
+
+- **It follows the chain.** Each subscribed checkout's own `.alpo.json` is read for the libraries it subscribes to, and
+  so on. The nearest to the repository wins, loops end, and the repository is never its own library, from any of its
+  worktrees. `alpo active [--json]` prints the result.
+- **It serves source**, so an edit shows with no build. Source is found through the library's shared tsconfig
+  `paths`, then by `dist/<path>.js` to `src/<path>`. If any JavaScript export has no source, the whole library is
+  served from `dist`, since a mix would load some modules twice; `"serve": "dist"` asks for that. A library lists an
+  export that is meant to be a bundle under a top-level `dist` in its own `.alpo.json`:
+  `"dist": ["klieg/element/standalone"]`.
+- **Types come from `dist`**, so a new API runs at once but reaches tsc when the library is built. `alpo types` names
+  the packages whose build is old, as the dev server does at startup. It also points tsc at the checkouts again after
+  an `npm install` that reinstalled alpo.
+- **A link still wins.** `link --from <worktree>` points a subscribed repository at a branch, served from source too.
+  `ALPO_WEASEL=npm` turns one library off for a run, and `ALPO=npm` turns off everything.
+
+`alpo released -- <command>` runs a command against what npm installed, types included. Use it for a library's
+publishing build, which would otherwise write declarations against unreleased types.
+
+What it costs: a library broken mid-edit breaks every subscriber until it is fixed; subscribers get whatever
+branch the checkout is on; a subscriber pushed between releases can fail CI, which has only the released library;
+and programs run by plain Node still get npm's copy.
+
 ### `via: file`
 
 For consumers outside vite. `link` rewrites each dependency the library supplies to `file:<checkout package>`
@@ -116,9 +154,14 @@ Xcode resolves packages on its own and does not see `swift package edit`.
 ```sh
 alpo ls          # every registered repo: pin, link, and whether the latest release covers it
 alpo ls --deps   # the same, one row per package in each manifest
-alpo sweep       # bump and unlink every repo whose link the latest release now covers
-alpo check       # this repo only, one line per covered link: for a SessionStart hook
+alpo sweep       # bump and unlink every repo whose link the latest release now covers, and bump subscribers
+alpo check       # this repo only, one line per covered link or outdated subscription: for a SessionStart hook
 ```
+
+`sweep` moves all of a repository's subscribed libraries that are behind in one commit, or puts them all back if
+the install or typecheck fails. The subscriptions stay. One that is also linked, to commits no release has yet, is
+skipped. For a subscription, `ls` counts the commits and edits its checkout has beyond the installed release. A
+`vite` library's `bump` typechecks against the release, with the checkouts' types out of the way.
 
 A link is covered when npm's `latest` for its packages has a tag in the checkout (`<name>@<version>`,
 `v<version>` or `<version>`; tags are fetched, since a release made in CI only leaves them on the remote) that
