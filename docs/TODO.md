@@ -20,7 +20,8 @@
   iconfab, fiddy, astv, collego, klieg, and blinken's weasel link are on alpo. flatly and lbx-editor take
   everything from npm and have no linking code to replace. brainhouse's `file:../../icehouse` is not alpo's
   case: icehouse is unpublished, so no release will ever carry it.
-- **The vite restart test fails intermittently on studio.** "the dev server restarts when a link changes and
+- **The vite restart test fails on some fleet nodes.** "the dev server restarts when a link changes and
   reloads once a checkout's dist settles" saw no `full-reload` within 3000 ms there ("saw []") in three of four runs
   on 2026-12-15, `c0e669a` included, and passes on this Mac. The recursive watch on the checkout never fires for the `dist` writes on that
-  node; whether that's the node's tmpdir, FSEvents, or the 1500 ms quiet window under load is unknown.
+  node; on teitou, on 2026-12-18, it failed four times of four on `main` and on the subscriptions branch alike, once for want
+  of the restart instead. Whether that's the node's tmpdir, FSEvents, or the 1500 ms quiet window under load is unknown.

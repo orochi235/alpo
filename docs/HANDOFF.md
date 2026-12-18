@@ -20,8 +20,8 @@ not how i want development to work. these projects are interdependent and tend t
 
 ## Watch for
 
-- The suite's dist-watch test ("the dev server restarts when a link changes…") fails on studio and passes on this
-  Mac. It predates this branch; see `docs/TODO.md`.
+- The suite's dist-watch test ("the dev server restarts when a link changes…") passes on this Mac and
+  fails on some fleet nodes, on `main` as well as here; see `docs/TODO.md`.
 - A hook refuses `npm run typecheck` here. Send it through `onto do --kind typecheck`.
 - Never run alpo in a scratch clone whose `node_modules` is a symlink to a real checkout's: it writes the generated
   tsconfig through the link. That happened to weasel and blits on 2026-12-18, and both were put back to `{}`.
