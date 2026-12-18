@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ALPO } from './config.ts';
-import { activeLinks, peersOf } from './links.ts';
+import { activeLinks, peersOf } from './active.ts';
+import { isStale } from './source.ts';
 import { installed } from './workspaces.ts';
 import { type Paths, pathsIn, sharedTsconfig } from './tsconfigs.ts';
 
@@ -56,12 +57,19 @@ export function pathsOf(name: string, dir: string): Paths {
 /** Where `@types` keeps the declarations for `name`: `@scope/x` becomes `@types/scope__x`. */
 const typesPackage = (name: string) => `@types/${name.replace(/^@/, '').replace('/', '__')}`;
 
+/** What tsc should see: tsc reads a file that outlives any one run, so one run's environment does not count. */
+const inForce = (root: string) => activeLinks(root, { env: false, subscriptions: true });
+
+/** The packages in force whose build, which tsc takes their types from, is older than their source. */
+export const staleTypes = (root: string): string[] =>
+  inForce(root).flatMap((a) => [...a.packages].filter(([, dir]) => isStale(dir)).map(([name]) => name));
+
 /**
  * The `paths` that give tsc what the vite plugin gives the dev server: each linked package's exports from its
  * checkout, and their peer dependencies from the consumer's own copy, so the two never meet as strangers.
  */
 export function typePaths(root: string): Paths {
-  const active = activeLinks(root, { env: false });
+  const active = inForce(root);
   const paths: Paths = {};
   for (const a of active) for (const [name, dir] of a.packages) Object.assign(paths, pathsOf(name, dir));
   for (const peer of peersOf(active)) {
@@ -107,7 +115,16 @@ export function writeTypePaths(root: string): string | undefined {
   const shared = sharedTsconfig(root);
   const paths = Object.keys(links).length ? { ...(shared ? pathsIn(shared, file) : {}), ...links } : {};
   const body = Object.keys(paths).length ? { compilerOptions: { paths } } : {};
-  const text = `${JSON.stringify(body, null, 2)}\n`;
+  return put(file, `${JSON.stringify(body, null, 2)}\n`);
+}
+
+/** Empties the generated config, so tsc sees what npm installed; `writeTypePaths` fills it again. */
+export function clearTypePaths(root: string): string | undefined {
+  const file = typesConfigOf(root);
+  return file && put(file, '{}\n');
+}
+
+function put(file: string, text: string): string {
   if (readFileSync(file, 'utf8') !== text) writeFileSync(file, text);
   return file;
 }

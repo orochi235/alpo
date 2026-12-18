@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { createServer } from 'vite';
 import { joinLib } from '../src/join.ts';
-import { link, unlink } from '../src/ops.ts';
+import { link, subscribe, unlink, unsubscribe } from '../src/ops.ts';
+import { alpo } from '../src/vite.ts';
 import { git, run } from '../src/sh.ts';
 import { pathsIn } from '../src/tsconfigs.ts';
-import { EXTENDS, pathsOf, typePaths } from '../src/typepaths.ts';
+import { EXTENDS, pathsOf, staleTypes, typePaths } from '../src/typepaths.ts';
 import { ownPaths, wireTsconfig } from '../src/wiretypes.ts';
 import { put, repo, scratch, stubTools } from './helpers.ts';
+
+// The suite itself may run in CI, where subscriptions are off.
+delete process.env.CI;
 
 const TSC = join(import.meta.dirname, '../node_modules/.bin/tsc');
 
@@ -193,4 +198,75 @@ test('a package exporting TypeScript source is its own declarations', () => {
     'src-lib/view': [join(dir, 'src/view.tsx')],
     'src-lib/cjs': [join(dir, 'src/old.cts')],
   });
+});
+
+test("tsc sees a subscribed library's types, and its chain's", () => {
+  const { app, lib, dir, generated } = setup();
+  const base = join(dir, 'base');
+  repo(base, {
+    'package.json': { name: '@base/x', types: 'dist/index.d.ts' },
+    'dist/index.d.ts': 'export declare const x: 1;\n',
+    'src/index.ts': '',
+  });
+  put(lib, { '.alpo.json': { libs: { base: { packages: ['@base/*'], repo: base, via: 'vite', subscribe: true } } } });
+  const manifest = JSON.parse(readFileSync(join(lib, 'packages/a/package.json'), 'utf8'));
+  put(lib, { 'packages/a/package.json': { ...manifest, peerDependencies: { peer: '*', '@base/x': '*' } } });
+  // npm's copy of base, which a peer would otherwise be sent to.
+  put(app, { 'node_modules/@base/x/package.json': { name: '@base/x', types: 'index.d.ts' }, 'node_modules/@base/x/index.d.ts': '' });
+
+  subscribe(app, 'lib');
+  const paths = JSON.parse(readFileSync(generated, 'utf8')).compilerOptions.paths;
+  assert.deepEqual(paths['@lib/a/sub'], [join(lib, 'packages/a/dist/sub.d.ts')]);
+  assert.deepEqual(paths['@base/x'], [join(base, 'dist/index.d.ts')]);
+  const r = tsc(app);
+  assert.ok(r.ok, r.stdout);
+  utimesSync(join(base, 'src/index.ts'), 1, 1);
+  assert.deepEqual(staleTypes(app), []);
+  utimesSync(join(base, 'src/index.ts'), 4e9, 4e9);
+  assert.deepEqual(staleTypes(app), ['@base/x']);
+
+  unsubscribe(app, 'lib');
+  assert.equal(readFileSync(generated, 'utf8'), '{}\n');
+});
+
+test('CI writes no subscription into the generated config', () => {
+  const { app, generated } = setup();
+  process.env.CI = 'true';
+  try {
+    subscribe(app, 'lib');
+    assert.equal(readFileSync(generated, 'utf8'), '{}\n');
+  } finally {
+    delete process.env.CI;
+  }
+});
+
+test('a server started under ALPO=npm or ALPO_<LIB> leaves the generated config alone', async () => {
+  const { app, generated } = setup();
+  subscribe(app, 'lib');
+  const start = async () => {
+    writeFileSync(generated, '{"mark":1}\n');
+    await (await createServer({ root: app, configFile: false, logLevel: 'silent', plugins: [alpo()] })).close();
+    return readFileSync(generated, 'utf8');
+  };
+  for (const key of ['ALPO', 'ALPO_LIB']) {
+    process.env[key] = 'npm';
+    try {
+      assert.equal(await start(), '{"mark":1}\n', key);
+    } finally {
+      delete process.env[key];
+    }
+  }
+  assert.match(await start(), /@lib\/a/);
+});
+
+test('alpo types rewrites the generated config and names stale types', () => {
+  const { app, lib, generated } = setup();
+  subscribe(app, 'lib');
+  writeFileSync(generated, '{}\n');
+  const types = () => run(process.execPath, [join(import.meta.dirname, '../src/cli.ts'), 'types'], app).stdout;
+  assert.equal(types(), 'types are current');
+  assert.match(readFileSync(generated, 'utf8'), /@lib\/a/);
+  put(lib, { 'packages/a/src/index.ts': '' });
+  utimesSync(join(lib, 'packages/a/src/index.ts'), 4e9, 4e9);
+  assert.equal(types(), '@lib/a: types are older than its source');
 });

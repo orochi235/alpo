@@ -9,7 +9,7 @@ import { envKey } from './links.ts';
 import { bump, link, linkPeerMisses, platformOf, Skip, status, subscribe, unlink, unsubscribe } from './ops.ts';
 import { depTable, libTable } from './report.ts';
 import { check, sweep } from './sweep.ts';
-import { EXTENDS } from './typepaths.ts';
+import { EXTENDS, staleTypes, writeTypePaths } from './typepaths.ts';
 import { WIRING, wireVite } from './wire.ts';
 import { sharedTsconfig } from './tsconfigs.ts';
 import { ownPaths, wireTsconfig } from './wiretypes.ts';
@@ -31,6 +31,7 @@ const USAGE = `alpo — serve a library from its checkout until a release carrie
   alpo sweep [<lib>]      bump every signed-up repo whose link a release now covers
   alpo ls [--deps]        every signed-up repo: pins, links, and what the latest release covers;
                           --deps gives each package its own row, by manifest
+  alpo types              point tsc at what is linked and subscribed to, and name the packages whose build is old
   alpo check              one line per covered link in this repo (for a SessionStart hook)
   alpo --version`;
 
@@ -151,6 +152,14 @@ async function main() {
       const all = (await Promise.all(registered().map((r) => status(r, { fetch: true })))).flat();
       if (!all.length) return console.log('nothing has joined yet');
       return console.log(flags.deps ? depTable(all) : libTable(all));
+    }
+    case 'types': {
+      const root = here();
+      writeTypePaths(root);
+      const stale = staleTypes(root);
+      for (const name of stale) console.log(`${name}: types are older than its source`);
+      if (!stale.length) console.log('types are current');
+      return;
     }
     case 'check': {
       const root = findRoot(process.cwd());

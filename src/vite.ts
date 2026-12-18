@@ -1,8 +1,8 @@
 import { existsSync, type FSWatcher, readFileSync, watch } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { type Plugin, searchForWorkspaceRoot } from 'vite';
-import { CONFIG, findRoot, LOCAL, tildify } from './config.ts';
-import { type ActiveLink, type ActiveSet, activeSet, peersOf } from './active.ts';
+import { CONFIG, findRoot, LOCAL, readConfig, tildify } from './config.ts';
+import { type ActiveLink, type ActiveSet, activeSet, envKey, peersOf } from './active.ts';
 import { describeMiss, linkFor, type PeerMiss, peerMisses, served, servedDirs, sourceFor, wantsOwn } from './links.ts';
 import { isStale } from './source.ts';
 import { writeTypePaths } from './typepaths.ts';
@@ -15,6 +15,9 @@ const linkFiles = (root: string) =>
 
 /** How long a checkout's `dist` files stay unwritten before its build is taken as done. */
 const BUILD_QUIET_MS = 1500;
+
+/** Whether this run's environment overrides every library, or one the repository takes. */
+const overridden = (root: string) => !!process.env.ALPO || Object.keys(readConfig(root).libs).some((lib) => process.env[envKey(lib)]);
 
 /** The package names, the first few of a long list. */
 const some = (names: string[]) => (names.length > 6 ? `${names.slice(0, 5).join(', ')}, and ${names.length - 5} more` : names.join(', '));
@@ -51,7 +54,8 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
       if (!root) return;
       loaded = linkFiles(root);
       // Rewritten at each start as well as on link, so an `npm install` that put back alpo's empty copy is undone.
-      writeTypePaths(root);
+      // Under an override for this run it is left alone: tsc reads it in other runs too.
+      if (!overridden(root)) writeTypePaths(root);
       set = activeSet(root, { subscriptions: env.command === 'serve' });
       active = set.links;
       if (!active.length) return;
