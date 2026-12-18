@@ -56,12 +56,15 @@ function match<T>(map: Record<string, T>, name: string): { value: T; star: strin
 
 const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 
-/** The source behind each import of `packages`, the checkout's, by name with their directories. Needs no build. */
-export function sourcesOf(checkout: string, packages: Map<string, string>): Sources {
+/**
+ * The source behind each import of `packages`, the checkout's, by name with their directories. Needs no build.
+ * `exempt` names the imports its config always serves from `dist`.
+ */
+export function sourcesOf(checkout: string, packages: Map<string, string>, exempt = readConfig(checkout).dist): Sources {
   const root = realpathSync(checkout);
   const shared = sharedTsconfig(checkout);
   const paths: Paths = shared ? pathsIn(shared, typesConfigOf(checkout)) : {};
-  const exempt = new Set(readConfig(checkout).dist);
+  const fromDist = new Set(exempt);
   const pkgs = new Map([...packages].map(([name, dir]) => [name, readPackage(realpathSync(dir))]));
 
   /** `file` itself when it is the checkout's source, or with the extension it lacks. */
@@ -75,7 +78,7 @@ export function sourcesOf(checkout: string, packages: Map<string, string>): Sour
   const find = (spec: string): string | undefined => {
     const name = packageOf(spec);
     const pkg = name && pkgs.get(name);
-    if (!pkg || exempt.has(spec)) return undefined;
+    if (!pkg || fromDist.has(spec)) return undefined;
     const mapped = match(paths, spec);
     for (const target of mapped?.value ?? []) {
       const file = accept(target.replace('*', () => mapped!.star));
@@ -98,7 +101,7 @@ export function sourcesOf(checkout: string, packages: Map<string, string>): Sour
   for (const [name, { dir, exports }] of pkgs)
     for (const [key, target] of Object.entries(exports ?? {})) {
       const spec = name + key.slice(1);
-      if (!target || !SCRIPT.test(target) || exempt.has(spec)) continue;
+      if (!target || !SCRIPT.test(target) || fromDist.has(spec)) continue;
       if (key.includes('*') ? !covered(spec, target, dir) : !find(spec)) missing.push(spec);
     }
   return { find, missing };

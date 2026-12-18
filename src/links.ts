@@ -1,54 +1,11 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import { expandHome, matches, packageOf, readConfig, readLocal, tildify } from './config.ts';
+import type { ActiveLink } from './active.ts';
+import { packageOf } from './config.ts';
 import { satisfies, validRange } from 'semver';
-import { installed, packagesIn } from './workspaces.ts';
+import { installed } from './workspaces.ts';
 
-/** A library this repository is serving from its checkout right now. */
-export interface ActiveLink {
-  lib: string;
-  checkout: string;
-  /** The packages it supplies here, by name, with their directories. */
-  packages: Map<string, string>;
-  reason?: string;
-  /** When serving `src` in place of `dist`: the packages' directories, symlinks resolved as vite resolves ids. */
-  sourceDirs?: string[];
-}
-
-/** `ALPO_WEASEL=npm` turns a link off for one run; `ALPO_WEASEL=<path>` serves another checkout. */
-export const envKey = (lib: string) => `ALPO_${lib.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`;
-
-/**
- * The vite links in force: as recorded, under any `ALPO_<LIB>` override for this run unless `env` is false,
- * as it is for what outlives the run (the types tsc reads).
- */
-export function activeLinks(root: string, { env: useEnv = true }: { env?: boolean } = {}): ActiveLink[] {
-  const config = readConfig(root);
-  const local = readLocal(root);
-  return Object.entries(config.libs).flatMap(([lib, cfg]) => {
-    if (cfg.via !== 'vite') return [];
-    const env = useEnv ? process.env[envKey(lib)] : undefined;
-    if (env === 'npm') return [];
-    const link = local.links[lib];
-    if (!env && !link) return [];
-    const checkout = env ? expandHome(env) : expandHome(link?.from ?? cfg.repo, root);
-    if (!existsSync(checkout)) throw new Error(`alpo: ${lib} is linked but ${tildify(checkout)} does not exist`);
-    const packages = new Map([...packagesIn(checkout)].filter(([name]) => matches(cfg.packages, name)));
-    const sourceDirs = cfg.serve === 'source' ? [...packages.values()].map((d) => realpathSync(d)) : undefined;
-    return [{ lib, checkout, packages, reason: link?.for, ...(sourceDirs ? { sourceDirs } : {}) }];
-  });
-}
-
-/** The peer dependencies of every linked package, which must resolve to the app's one copy. */
-export function peersOf(active: ActiveLink[]): string[] {
-  const peers = new Set<string>();
-  for (const a of active)
-    for (const dir of a.packages.values()) {
-      const json = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { peerDependencies?: object };
-      for (const name of Object.keys(json.peerDependencies ?? {})) if (!a.packages.has(name)) peers.add(name);
-    }
-  return [...peers].sort();
-}
+export { type ActiveLink, activeLinks, envKey, peersOf } from './active.ts';
 
 /** A peer range a linked package declares that the copy the app resolves falls outside, or that nothing answers. */
 export interface PeerMiss {
