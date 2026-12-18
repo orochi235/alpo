@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Status } from '../src/ops.ts';
 import { pinState, settled } from '../src/pins.ts';
-import { depTable, libState } from '../src/report.ts';
+import { depTable, libState, libTable } from '../src/report.ts';
 
 const status = (pins: Status['pins'], link?: Status['link']): Status => ({
   root: '/src/app',
@@ -65,4 +65,15 @@ test('a range admitting the target is settled only once the lockfile installs it
   assert.ok(!settled('^1.18.1', '1.19.1', '1.18.1'));
   assert.equal(pinState('^1.18.1', '1.19.1', '1.18.1'), 'behind');
   assert.ok(!settled('~1.18.1', '1.19.1'));
+});
+
+test('a subscription shows in the table, with what it has beyond the installed release', () => {
+  const pin = { manifest: 'package.json', name: '@lib/a', spec: '^1.0.0', latest: '1.0.0', locked: '1.0.0' };
+  const s = (unreleased?: Status['unreleased'], link?: Status['link']): Status => ({ ...status([pin], link), subscribed: true, ...(unreleased ? { unreleased } : {}) });
+  assert.equal(libState(s()), 'current');
+  assert.equal(libState(s({ commits: 0, dirty: false })), 'current');
+  assert.equal(libState(s({ commits: 4, dirty: false })), 'current; 4 commits past 1.0.0');
+  assert.equal(libState(s({ commits: 1, dirty: true })), 'current; 1 commit past 1.0.0; uncommitted edits');
+  assert.match(libTable([s()]), /  subscribed  current$/);
+  assert.match(libTable([s(undefined, { for: 'a branch', needs: [], since: '' })]), /  linked: a branch \(subscribed\)  waiting/);
 });

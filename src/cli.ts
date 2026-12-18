@@ -29,13 +29,14 @@ const USAGE = `alpo — serve a library from its checkout until a release carrie
   alpo unlink <lib>
   alpo bump <lib> [<version>] [--all] [--exact]
                           a range that admits the target, locked to it, is left alone; --exact pins it anyway
-  alpo sweep [<lib>]      bump every signed-up repo whose link a release now covers
+  alpo sweep [<lib>]      bump every signed-up repo whose link a release now covers, and each one's
+                          subscribed libraries that are behind, together
   alpo ls [--deps]        every signed-up repo: pins, links, and what the latest release covers;
                           --deps gives each package its own row, by manifest
   alpo released -- <command>
                           run it against what npm installed, types included, links and subscriptions aside
   alpo types              point tsc at what is linked and subscribed to, and name the packages whose build is old
-  alpo check              one line per covered link in this repo (for a SessionStart hook)
+  alpo check              one line per covered link or outdated subscription in this repo (for a SessionStart hook)
   alpo --version`;
 
 function parse() {

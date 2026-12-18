@@ -119,6 +119,28 @@ export async function bump(
   return r;
 }
 
+/**
+ * Moves several vite libraries' pins at once, each package to its own latest release: one install, one typecheck,
+ * one commit, and one way back. Libraries that depend on each other can fail apart where they work together.
+ */
+export async function bumpTogether(
+  root: string,
+  names: string[],
+  opts: { exact?: boolean } = {},
+  tools = realTools,
+): Promise<BumpResult> {
+  const config = readConfig(root);
+  const libs = names.map((name) => libOf(config, name));
+  names.forEach((name, i) => requireVite(name, libs[i]));
+  const merged: LibConfig = { ...libs[0], packages: [...new Set(libs.flatMap((l) => l.packages))] };
+  const r = await withReleased(root, () => node.bump(root, names.join(', '), merged, checkoutOf(root, merged), undefined, opts, tools));
+  const local = readLocal(root);
+  for (const name of names) delete local.links[name];
+  writeLocal(root, local);
+  syncTypes(root, merged);
+  return r;
+}
+
 /** Refuses a subscription to a library the repository does not take through vite. */
 export function requireVite(name: string, lib: LibConfig) {
   if (lib.via !== 'vite') throw new Error(`subscribing to ${name} needs --via vite; this repository takes it via ${lib.via}`);
@@ -158,8 +180,28 @@ export interface Status {
   untagged?: string[];
   /** For a link: needed commits the remote's default branch lacks, so no release will contain them. */
   offTrunk?: string[];
+  subscribed?: true;
+  /** For a subscription: commits touching the pinned packages since the releases installed, and any edits not committed. */
+  unreleased?: { commits: number; dirty: boolean };
   /** Why the checkout's tags could not be fetched, when they could not. */
   fetchError?: string;
+}
+
+/** What the checkout holds of the pinned packages beyond the releases the lockfile installs; undefined when one left no tag. */
+function unreleasedOf(checkout: string, platform: Platform, pins: Status['pins']): Status['unreleased'] {
+  const dirs = packagesIn(checkout);
+  const commits = new Set<string>();
+  const taken: string[] = [];
+  for (const { name, locked } of pins) {
+    const dir = dirs.get(name);
+    const tag = locked && tagFor(checkout, platform.tags(checkout, name, locked));
+    if (!dir || !tag) return undefined;
+    taken.push(dir);
+    const log = git(checkout, 'log', '--format=%H', `refs/tags/${tag}..HEAD`, '--', dir).stdout;
+    for (const sha of log.split('\n').filter(Boolean)) commits.add(sha);
+  }
+  if (!taken.length) return undefined;
+  return { commits: commits.size, dirty: !!git(checkout, 'status', '--porcelain', '--', ...taken).stdout };
 }
 
 export async function status(root: string, opts: { fetch?: boolean; fresh?: boolean } = {}): Promise<Status[]> {
@@ -182,6 +224,11 @@ export async function status(root: string, opts: { fetch?: boolean; fresh?: bool
         ...(locked ? { locked } : {}),
       }));
       const out: Status = { root, lib, config: cfg, pins, link: local.links[lib] };
+      if (cfg.subscribe) {
+        out.subscribed = true;
+        const unreleased = existsSync(checkout) ? unreleasedOf(checkout, platform, pins) : undefined;
+        if (unreleased) out.unreleased = unreleased;
+      }
       const released = names.flatMap((n) => {
         const v = versions.get(n);
         return v ? [{ name: n, version: v }] : [];

@@ -5,7 +5,22 @@ import { pinState } from './pins.ts';
 /** The latest release of the library, read from the first of its packages npm answered for. */
 export const latestOf = (s: Status): string | undefined => s.pins.find((p) => p.latest)?.latest;
 
+/** The pins a newer release would move. */
+export const behindOf = (s: Status) => s.pins.filter((p) => pinState(p.range, p.latest, p.locked) === 'behind');
+
+/** Where a library stands, and for a subscription, what development has that the installed release lacks. */
 export function libState(s: Status): string {
+  const { commits = 0, dirty = false } = s.unreleased ?? {};
+  const installed = [...new Set(s.pins.map((p) => p.locked))];
+  const past = installed.length === 1 ? installed[0] : 'the installed versions';
+  return [
+    releaseState(s),
+    ...(commits ? [`${commits} commit${commits === 1 ? '' : 's'} past ${past}`] : []),
+    ...(dirty ? ['uncommitted edits'] : []),
+  ].join('; ');
+}
+
+function releaseState(s: Status): string {
   const latest = latestOf(s);
   if (s.link) {
     if (s.covered) return `covered by ${latest}`;
@@ -14,7 +29,7 @@ export function libState(s: Status): string {
     if (s.fetchError) notes.push('tag fetch failed');
     return `waiting (${notes.join('; ')})`;
   }
-  const behind = s.pins.filter((p) => pinState(p.range, p.latest, p.locked) === 'behind');
+  const behind = behindOf(s);
   if (behind.length) {
     const targets = new Set(behind.map((p) => p.latest));
     return targets.size === 1
@@ -42,7 +57,7 @@ export function libTable(all: Status[]): string {
     s.lib,
     s.config.via,
     [...new Set(s.pins.map((p) => p.spec))].join(', ') || '-',
-    s.link ? `linked${s.link.for ? `: ${s.link.for}` : ''}` : '-',
+    s.link ? `linked${s.link.for ? `: ${s.link.for}` : ''}${s.subscribed ? ' (subscribed)' : ''}` : s.subscribed ? 'subscribed' : '-',
     libState(s),
   ]);
   return table([['repo', 'lib', 'via', 'pin', 'link', 'state'], ...rows], [3]);

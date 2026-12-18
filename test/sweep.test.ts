@@ -3,13 +3,13 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readLocal } from '../src/config.ts';
+import { readConfig, readLocal } from '../src/config.ts';
 import { writeCache } from '../src/home.ts';
 import { joinLib } from '../src/join.ts';
-import { link } from '../src/ops.ts';
+import { link, status } from '../src/ops.ts';
 import { git } from '../src/sh.ts';
 import { check, sweep } from '../src/sweep.ts';
-import { commitAll, library, repo, scratch, stubTools } from './helpers.ts';
+import { commitAll, library, put, repo, scratch, stubTools } from './helpers.ts';
 
 // `sweep` asks npm for fresh versions; offline, that fails at once and falls back to the seeded cache.
 process.env.npm_config_offline = 'true';
@@ -81,6 +81,99 @@ test('check prints one line per covered link, and nothing while a link waits', a
   assert.deepEqual(await check(root), [
     'alpo: app is linked to lib for "new option", and 1.1.0 carries what it needs: run `alpo bump lib`',
   ]);
+});
+
+/** An app subscribed to `one` and `two`, each with 1.0.0 installed and 1.1.0 released. */
+function subscribed() {
+  const dir = scratch();
+  const at = (name: string) => join(dir, name);
+  for (const name of ['one', 'two']) {
+    repo(at(name), { 'package.json': { name: `@${name}/x`, version: '1.0.0' }, 'src/index.ts': '' });
+    git(at(name), 'tag', 'v1.0.0');
+    put(at(name), { 'src/index.ts': '1' });
+    commitAll(at(name), 'change');
+    git(at(name), 'tag', 'v1.1.0');
+  }
+  const root = at('app');
+  const locked = (name: string) => [`node_modules/@${name}/x`, { version: '1.0.0' }];
+  repo(root, {
+    'package.json': { name: 'app', dependencies: { '@one/x': '1.0.0', '@two/x': '1.0.0' } },
+    'package-lock.json': { packages: Object.fromEntries(['one', 'two'].map(locked)) },
+  });
+  for (const name of ['one', 'two']) joinLib(root, name, { repo: at(name), via: 'vite', subscribe: true });
+  commitAll(root, 'join');
+  seedLatest({ '@one/x': '1.1.0', '@two/x': '1.1.0' });
+  const deps = () => JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).dependencies;
+  const commits = () => Number(git(root, 'rev-list', '--count', 'HEAD').stdout);
+  const swept = async (tools = stubTools(), only?: string) => {
+    const lines: string[] = [];
+    const ok = await sweep(only, tools, (l) => lines.push(l));
+    return { ok, lines };
+  };
+  return { at, root, deps, commits, swept };
+}
+
+test("sweep moves a repository's subscribed libraries in one commit and keeps the subscriptions", async () => {
+  const { root, deps, commits, swept } = subscribed();
+  const before = commits();
+  const tools = stubTools();
+  const { ok, lines } = await swept(tools);
+  assert.equal(ok, true);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^app one, two: bumped @one\/x 1\.1\.0, @two\/x 1\.1\.0 in [0-9a-f]+, still subscribed$/);
+  assert.deepEqual(tools.calls, [['install'], ['run', 'typecheck', '--if-present']]);
+  assert.equal(commits(), before + 1);
+  assert.deepEqual(deps(), { '@one/x': '1.1.0', '@two/x': '1.1.0' });
+  assert.deepEqual(Object.values(readConfig(root).libs).map((l) => l.subscribe), [true, true]);
+});
+
+test('a failed sweep puts every library back', async () => {
+  const { deps, commits, swept } = subscribed();
+  const before = commits();
+  const { ok, lines } = await swept(stubTools(['run typecheck']));
+  assert.equal(ok, false);
+  assert.match(lines[0], /^app one, two: failed: typecheck failed/);
+  assert.deepEqual(deps(), { '@one/x': '1.0.0', '@two/x': '1.0.0' });
+  assert.equal(commits(), before);
+});
+
+test('sweep skips a subscribed library linked to unreleased commits, and says so', async () => {
+  const { at, root, deps, swept } = subscribed();
+  git(at('one'), 'commit', '--quiet', '--allow-empty', '-m', 'unreleased');
+  link(root, 'one', {}, stubTools());
+  const { lines } = await swept();
+  assert.equal(lines[0], 'app one: skipped: linked to commits no release has yet');
+  assert.match(lines[1], /^app two: bumped @two\/x 1\.1\.0 in/);
+  assert.deepEqual(deps(), { '@one/x': '1.0.0', '@two/x': '1.1.0' });
+  assert.ok(readLocal(root).links.one);
+});
+
+test('a covered link on a subscribed library is bumped and dropped', async () => {
+  const { root, deps, swept } = subscribed();
+  link(root, 'one', {}, stubTools());
+  const { lines } = await swept(stubTools(), 'one');
+  assert.match(lines[0], /^app one: bumped @one\/x 1\.1\.0 in [0-9a-f]+, still subscribed$/);
+  assert.deepEqual(deps(), { '@one/x': '1.1.0', '@two/x': '1.0.0' });
+  assert.equal(readLocal(root).links.one, undefined);
+});
+
+test('check names a subscribed library whose pins are behind', async () => {
+  const { root } = subscribed();
+  assert.deepEqual(await check(root), [
+    'alpo: app subscribes to one and is behind 1.1.0: run `alpo bump one`',
+    'alpo: app subscribes to two and is behind 1.1.0: run `alpo bump two`',
+  ]);
+});
+
+test('status counts what a subscription has beyond the installed release', async () => {
+  const { at, root } = subscribed();
+  put(at('one'), { 'src/index.ts': '2' });
+  const [one, two] = await status(root);
+  assert.equal(one.subscribed, true);
+  assert.deepEqual(one.unreleased, { commits: 1, dirty: true });
+  assert.deepEqual(two.unreleased, { commits: 1, dirty: false });
+  git(at('two'), 'tag', '-d', 'v1.0.0');
+  assert.equal((await status(root))[1].unreleased, undefined);
 });
 
 test('alpo --version prints the version, and an unknown flag prints usage and exits nonzero', () => {
