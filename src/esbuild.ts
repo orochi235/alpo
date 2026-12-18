@@ -1,6 +1,6 @@
 import { findRoot } from './config.ts';
 import { type ActiveSet, activeSet } from './active.ts';
-import { linkFor, served, wantsOwn } from './links.ts';
+import { forLibrary, linkFor, served } from './links.ts';
 
 /** The part of esbuild's plugin API this uses, typed here so alpo needs no esbuild of its own. */
 interface Build {
@@ -36,15 +36,14 @@ export function alpo(opts: { from?: string; subscriptions?: boolean } = {}): Alp
       for (const note of set.notes) console.warn(`alpo: ${note}`);
       build.onResolve({ filter: /^[^./]/ }, async (args) => {
         if (args.pluginData === SELF) return undefined;
-        const from = (resolveDir: string) => build.resolve(args.path, { kind: args.kind, resolveDir, pluginData: SELF });
         const a = linkFor(set.links, args.path);
         if (!a) {
-          const r = wantsOwn(set, args.path, args.importer) ? await from(root) : undefined;
-          return r && !r.errors.length ? { path: r.path } : undefined;
+          const path = forLibrary(set, args.path, args.importer);
+          return path ? { path } : undefined;
         }
         const source = a.sources?.find(args.path);
         if (source) return { path: source };
-        const r = await from(a.checkout);
+        const r = await build.resolve(args.path, { kind: args.kind, resolveDir: a.checkout, pluginData: SELF });
         return r.errors.length ? undefined : { path: served(a, r.path) };
       });
     },

@@ -108,15 +108,15 @@ export async function bump(
   tools = realTools,
 ): Promise<BumpResult> {
   const lib = libOf(readConfig(root), name);
-  const local = readLocal(root);
-  const entry = local.links[name];
-  const move = () => platformOf(lib.via).bump(root, name, lib, linkedCheckout(root, lib, entry), entry, opts, tools);
+  const entry = readLocal(root).links[name];
+  // The link goes before the types are written again: its checkout may be a worktree already deleted.
+  const move = async () => {
+    const r = await platformOf(lib.via).bump(root, name, lib, linkedCheckout(root, lib, entry), entry, opts, tools);
+    dropLinks(root, [name]);
+    return r;
+  };
   // Otherwise the typecheck would read the checkout's types, and pass on what the release lacks.
-  const r = await (lib.via === 'vite' ? withReleased(root, move) : move());
-  delete local.links[name];
-  writeLocal(root, local);
-  syncTypes(root, lib);
-  return r;
+  return lib.via === 'vite' ? withReleased(root, move) : move();
 }
 
 /**
@@ -133,12 +133,17 @@ export async function bumpTogether(
   const libs = names.map((name) => libOf(config, name));
   names.forEach((name, i) => requireVite(name, libs[i]));
   const merged: LibConfig = { ...libs[0], packages: [...new Set(libs.flatMap((l) => l.packages))] };
-  const r = await withReleased(root, () => node.bump(root, names.join(', '), merged, checkoutOf(root, merged), undefined, opts, tools));
+  return withReleased(root, async () => {
+    const r = await node.bump(root, names.join(', '), merged, checkoutOf(root, merged), undefined, opts, tools);
+    dropLinks(root, names);
+    return r;
+  });
+}
+
+function dropLinks(root: string, names: string[]) {
   const local = readLocal(root);
   for (const name of names) delete local.links[name];
   writeLocal(root, local);
-  syncTypes(root, merged);
-  return r;
 }
 
 /** Refuses a subscription to a library the repository does not take through vite. */

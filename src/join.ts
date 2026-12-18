@@ -6,6 +6,7 @@ import { PLATFORMS, platformOf, requireVite } from './ops.ts';
 import type { Platform } from './platform.ts';
 import { node, usesVite } from './platforms/node.ts';
 import { git } from './sh.ts';
+import { writeTypePaths } from './typepaths.ts';
 import { type Manifest, readManifest, unsearched } from './workspaces.ts';
 
 /**
@@ -81,6 +82,7 @@ export function joinLib(
   writeConfig(root, config);
   ignore(root, [LOCAL, ...(platform.ignores?.(root) ?? [])]);
   register(root);
+  if (entry.subscribe) writeTypePaths(root);
   return entry;
 }
 
@@ -94,4 +96,5 @@ export function leaveLib(root: string, lib: string) {
     if (!git(root, 'rm', '--quiet', '--force', CONFIG).ok) rmSync(join(root, CONFIG), { force: true });
     unregister(root);
   }
+  writeTypePaths(root);
 }

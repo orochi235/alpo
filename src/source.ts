@@ -9,6 +9,10 @@ import { typesConfigOf } from './typepaths.ts';
 export interface Sources {
   /** The real path of the source file an import names, or undefined when it comes from `dist`. */
   find(spec: string): string | undefined;
+  /** The built file an import names, if it is there. */
+  built(spec: string): string | undefined;
+  /** The source file an import by one of the checkout's own path aliases names, for a file of the checkout's. */
+  alias(spec: string): string | undefined;
   /** JavaScript exports with no source and no exemption. Any at all puts the library on `dist`. */
   missing: string[];
 }
@@ -75,21 +79,38 @@ export function sourcesOf(checkout: string, packages: Map<string, string>, exemp
     return real.startsWith(root + sep) && !real.slice(root.length).split(sep).includes('dist') ? real : undefined;
   };
 
-  const find = (spec: string): string | undefined => {
-    const name = packageOf(spec);
-    const pkg = name && pkgs.get(name);
-    if (!pkg || fromDist.has(spec)) return undefined;
+  const alias = (spec: string): string | undefined => {
     const mapped = match(paths, spec);
     for (const target of mapped?.value ?? []) {
       const file = accept(target.replace('*', () => mapped!.star));
       if (file) return file;
     }
+    return undefined;
+  };
+
+  /** The package an import names and the file its `exports` send it to, there or not. */
+  const exported = (spec: string): { dir: string; file: string } | undefined => {
+    const name = packageOf(spec);
+    const pkg = name ? pkgs.get(name) : undefined;
+    if (!name || !pkg) return undefined;
     const entry = match(pkg.exports ?? {}, `.${spec.slice(name.length)}`);
-    const target = entry?.value?.replaceAll('*', () => entry.star);
-    if (!target || !SCRIPT.test(target)) return undefined;
-    const built = join(pkg.dir, target);
-    const src = sourceOf(built, [pkg.dir]);
-    return src ? realpathSync(src) : accept(built);
+    return entry?.value ? { dir: pkg.dir, file: join(pkg.dir, entry.value.replaceAll('*', () => entry.star)) } : undefined;
+  };
+
+  const find = (spec: string): string | undefined => {
+    const name = packageOf(spec);
+    if (!name || !pkgs.has(name) || fromDist.has(spec)) return undefined;
+    const mapped = alias(spec);
+    if (mapped) return mapped;
+    const to = exported(spec);
+    if (!to || !SCRIPT.test(to.file)) return undefined;
+    const src = sourceOf(to.file, [to.dir]);
+    return src ? realpathSync(src) : accept(to.file);
+  };
+
+  const built = (spec: string): string | undefined => {
+    const to = exported(spec);
+    return to && isFile(to.file) ? realpathSync(to.file) : undefined;
   };
 
   /** Whether a wildcard export has source: `paths` cover it, or the directory before its `*` is there under `src`. */
@@ -104,7 +125,7 @@ export function sourcesOf(checkout: string, packages: Map<string, string>, exemp
       if (!target || !SCRIPT.test(target) || fromDist.has(spec)) continue;
       if (key.includes('*') ? !covered(spec, target, dir) : !find(spec)) missing.push(spec);
     }
-  return { find, missing };
+  return { find, built, alias, missing };
 }
 
 /** The newest modification time of any file under `dir`, 0 when there is none. */

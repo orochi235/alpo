@@ -308,3 +308,25 @@ test('a production build ignores a subscription, and warns of a link', async () 
   assert.match(local.code, /"local"|'local'/);
   assert.deepEqual(local.warned, [`alpo: this build takes lib from ${at('lib')}, not npm`]);
 });
+
+test("a library gets the app's own package from its source or its build, never npm's copy", async () => {
+  const at = subscribed();
+  put(at('lib'), { 'node_modules/@app/x/package.json': { name: '@app/x', main: 'npm.js' }, 'node_modules/@app/x/npm.js': '' });
+  put(at('app'), { 'package.json': { name: '@app/x', exports: { '.': './dist/index.js' } }, 'dist/index.js': '' });
+  const from = at('lib/packages/a/src/index.ts');
+  await serving(at('app'), async (id) => assert.equal(await id('@app/x', from), at('app/dist/index.js')));
+  put(at('app'), { 'src/index.ts': '' });
+  await serving(at('app'), async (id) => assert.equal(await id('@app/x', from), at('app/src/index.ts')));
+});
+
+test("a library's source resolves its own tsconfig's aliases, and nobody else's does", async () => {
+  const at = subscribed();
+  put(at('lib'), {
+    'tsconfig.json': { compilerOptions: { paths: { 'core/*': ['./packages/a/src/core/*'] } } },
+    'packages/a/src/core/scene.ts': '',
+  });
+  await serving(at('app'), async (id) => {
+    assert.equal(await id('core/scene', at('lib/packages/a/src/index.ts')), at('lib/packages/a/src/core/scene.ts'));
+    assert.equal(await id('core/scene', at('app/main.js')), undefined);
+  });
+});

@@ -3,7 +3,7 @@ import { readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createServer } from 'vite';
-import { joinLib } from '../src/join.ts';
+import { joinLib, leaveLib } from '../src/join.ts';
 import { link, subscribe, unlink, unsubscribe } from '../src/ops.ts';
 import { alpo } from '../src/vite.ts';
 import { git, run } from '../src/sh.ts';
@@ -269,4 +269,23 @@ test('alpo types rewrites the generated config and names stale types', () => {
   put(lib, { 'packages/a/src/index.ts': '' });
   utimesSync(join(lib, 'packages/a/src/index.ts'), 4e9, 4e9);
   assert.equal(types(), '@lib/a: types are older than its source');
+});
+
+test("the repository's own package is never sent to npm's copy", () => {
+  const { app, lib } = setup();
+  const manifest = JSON.parse(readFileSync(join(lib, 'packages/a/package.json'), 'utf8'));
+  put(lib, { 'packages/a/package.json': { ...manifest, peerDependencies: { app: '*', peer: '*' } } });
+  put(app, { 'node_modules/app/package.json': { name: 'app', types: 'index.d.ts' }, 'node_modules/app/index.d.ts': '' });
+  link(app, 'lib', {}, stubTools());
+  const paths = typePaths(app);
+  assert.ok(paths.peer);
+  assert.equal(paths.app, undefined);
+});
+
+test('joining subscribed writes the types, and leaving takes them away', () => {
+  const { app, lib, generated } = setup();
+  joinLib(app, 'lib', { repo: lib, via: 'vite', subscribe: true });
+  assert.match(readFileSync(generated, 'utf8'), /@lib\/a/);
+  leaveLib(app, 'lib');
+  assert.equal(readFileSync(generated, 'utf8'), '{}\n');
 });

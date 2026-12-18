@@ -158,3 +158,19 @@ test('alpo active --json prints the set', () => {
   ]);
   assert.equal(cli().stdout, `mid  source  ${real('mid')}\nbase  dist  ${real('base')}`);
 });
+
+test('a checkout broken in any way down the chain is a note, not a crash', () => {
+  const { at, set } = setup();
+  const libs = () => set().links.map((l) => [l.lib, !!l.sources]);
+  for (const broken of ['null', '{ "libs": { "base": null } }', '{ "libs": { "base": { "via": "vite", "subscribe": true } } }']) {
+    put(at('mid'), { '.alpo.json': broken });
+    assert.deepEqual(libs(), [['mid', true]], broken);
+    assert.match(set().notes.join(), /^mid: cannot read .*so its own subscriptions are not followed/, broken);
+  }
+  put(at('mid'), { '.alpo.json': '{ "libs": {} }', 'tsconfig.json': '{ "compilerOptions": ' });
+  assert.deepEqual(libs(), [['mid', false]]);
+  assert.match(set().notes.join(), /^mid is served from dist: .*tsconfig\.json/);
+  put(at('mid'), { 'package.json': '{ "name": ' });
+  assert.deepEqual(libs(), []);
+  assert.match(set().notes.join(), /^mid: cannot read its packages, using npm's copy: /);
+});

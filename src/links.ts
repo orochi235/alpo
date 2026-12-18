@@ -76,19 +76,28 @@ export function served(a: ActiveLink, id: string): string {
 }
 
 /** The source a subscribed library answers an import with, any query kept; undefined when it comes from `dist`. */
-export function sourceFor(a: ActiveLink, spec: string): string | undefined {
+export const sourceFor = (a: ActiveLink, spec: string): string | undefined => keepingQuery(spec, (bare) => a.sources?.find(bare));
+
+function keepingQuery(spec: string, find: (bare: string) => string | undefined): string | undefined {
   const [bare, ...query] = spec.split('?');
-  const file = a.sources?.find(bare);
+  const file = find(bare);
   return file && [file, ...query].join('?');
 }
 
 /**
- * Whether an import is of the repository's own package from a library in force that takes it: the library's
- * own copy would be a second one.
+ * What an import from a subscribed library's file means beyond the libraries in force: a path alias of the
+ * library's own, when it is served from source, or one of the repository's own packages, of which the copy the
+ * library installed would be a second.
  */
-export function wantsOwn({ links, own }: ActiveSet, spec: string, importer: string | undefined): boolean {
-  const name = packageOf(spec);
-  return !!importer && !!name && own.has(name) && links.some((a) => a.subscribed && importer.startsWith(realpathSync(a.checkout) + sep));
+export function forLibrary({ links, own, ownSources }: ActiveSet, spec: string, importer: string | undefined): string | undefined {
+  if (!importer || spec.startsWith('.') || spec.startsWith('/') || spec.startsWith('\0')) return undefined;
+  const a = links.find((l) => l.subscribed && importer.startsWith(realpathSync(l.checkout) + sep));
+  if (!a) return undefined;
+  return keepingQuery(spec, (bare) => {
+    const name = packageOf(bare);
+    if (name && own.has(name)) return ownSources?.find(bare) ?? ownSources?.built(bare);
+    return a.sources?.alias(bare);
+  });
 }
 
 /**

@@ -3,7 +3,7 @@ import { join, relative, resolve } from 'node:path';
 import { type Plugin, searchForWorkspaceRoot } from 'vite';
 import { CONFIG, findRoot, LOCAL, readConfig, tildify } from './config.ts';
 import { type ActiveLink, type ActiveSet, activeSet, envKey, peersOf } from './active.ts';
-import { describeMiss, linkFor, type PeerMiss, peerMisses, served, servedDirs, sourceFor, wantsOwn } from './links.ts';
+import { describeMiss, forLibrary, linkFor, type PeerMiss, peerMisses, served, servedDirs, sourceFor } from './links.ts';
 import { isStale } from './source.ts';
 import { writeTypePaths } from './typepaths.ts';
 
@@ -138,10 +138,7 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
     },
     async resolveId(source, importer) {
       const a = linkFor(active, source);
-      if (!a) {
-        if (!root || !wantsOwn(set, source, importer)) return null;
-        return this.resolve(source, join(root, 'package.json'), { skipSelf: true });
-      }
+      if (!a) return forLibrary(set, source, importer) ?? null;
       const src = sourceFor(a, source);
       if (src) return src;
       const built = await this.resolve(source, join(a.checkout, 'package.json'), { skipSelf: true });

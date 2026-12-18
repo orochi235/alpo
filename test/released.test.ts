@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { readLocal } from '../src/config.ts';
 import { joinLib } from '../src/join.ts';
 import { bump, link, subscribe } from '../src/ops.ts';
-import { library, put, repo, scratch, stubTools } from './helpers.ts';
+import { commitAll, library, put, repo, scratch, stubTools } from './helpers.ts';
 
 // The suite itself may run in CI, where subscriptions are off.
 delete process.env.CI;
@@ -91,5 +92,50 @@ test('interrupting alpo released restores the paths', async () => {
   child.kill('SIGINT');
   const [code] = await once(child, 'close');
   assert.equal(code, 130);
+  assert.equal(generated(), before);
+});
+
+test('bump drops a link whose checkout is gone, and reports its own result', async () => {
+  const { app, lib, generated } = setup();
+  link(app, 'lib', { from: lib }, stubTools());
+  rmSync(lib, { recursive: true });
+  const r = await bump(app, 'lib', { version: '1.1.0' }, stubTools());
+  assert.ok(r.commit);
+  assert.deepEqual(readLocal(app).links, {});
+  assert.equal(generated(), '{}\n');
+});
+
+test("a failed bump reports its own failure when the paths can't be written back", async () => {
+  const { app, lib } = setup();
+  link(app, 'lib', { from: lib }, stubTools());
+  rmSync(lib, { recursive: true });
+  await assert.rejects(bump(app, 'lib', { version: '1.1.0' }, stubTools(['install'])), /npm install failed/);
+});
+
+test('interrupting a bump puts the pins and the paths back, and ends by the signal', async () => {
+  const { app, generated } = setup();
+  commitAll(app, 'join');
+  subscribe(app, 'lib');
+  const before = generated();
+  const manifest = readFileSync(join(app, 'package.json'), 'utf8');
+  // An npm that waits to be interrupted the first time, as Ctrl-C at a terminal interrupts it and alpo both.
+  const bin = join(app, '..', 'bin');
+  put(bin, { npm: '#!/bin/sh\n[ -e "$0.ran" ] && exit 0\ntouch "$0.ran"\nexec sleep 20\n' });
+  chmodSync(join(bin, 'npm'), 0o755);
+  const child = spawn(process.execPath, [CLI, 'bump', 'lib', '1.1.0'], {
+    cwd: app,
+    detached: true,
+    env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+  });
+  const ended = once(child, 'close');
+  while (!existsSync(join(bin, 'npm.ran'))) {
+    assert.equal(child.exitCode, null, 'it ended before npm ran');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  await new Promise((r) => setTimeout(r, 200));
+  process.kill(-child.pid!, 'SIGINT');
+  const [, signal] = await ended;
+  assert.equal(signal, 'SIGINT');
+  assert.equal(readFileSync(join(app, 'package.json'), 'utf8'), manifest);
   assert.equal(generated(), before);
 });

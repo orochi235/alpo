@@ -24,6 +24,8 @@ export interface ActiveSet {
   links: ActiveLink[];
   /** The repository's own packages, by name, with their directories. */
   own: Map<string, string>;
+  /** Where those packages' files are, when a subscribed library might import them. */
+  ownSources?: Sources;
   /** Lines for the dev server to print once. */
   notes: string[];
 }
@@ -45,6 +47,15 @@ export const ciSet = (): boolean => !['', '0', 'false'].includes(process.env.CI 
 function repositoryOf(dir: string): string {
   const r = git(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir');
   return realpathSync(r.ok ? r.stdout : dir);
+}
+
+/** A checkout's config, refused unless every library in it is fit to follow. */
+function checkedConfig(checkout: string): Config {
+  const config = readConfig(checkout) as Config | null;
+  if (!config || typeof config !== 'object') throw new Error('it holds no object');
+  for (const [lib, cfg] of Object.entries(config.libs ?? {}))
+    if (typeof cfg?.repo !== 'string' || !Array.isArray(cfg.packages)) throw new Error(`${lib} needs a repo and packages`);
+  return config;
 }
 
 /** A library in force, while the chain is still being followed. */
@@ -100,7 +111,7 @@ export function activeSet(root: string, { env: useEnv = true, subscriptions = fa
       let its: Config = { libs: {} };
       if (subscribed)
         try {
-          its = readConfig(checkout);
+          its = checkedConfig(checkout);
         } catch (e) {
           notes.push(
             `${lib}: cannot read ${tildify(join(checkout, CONFIG))}, so its own subscriptions are not followed: ${(e as Error).message}`,
@@ -113,21 +124,33 @@ export function activeSet(root: string, { env: useEnv = true, subscriptions = fa
   // Entries join the end as they are found, so this goes breadth first: nearer libraries claim their place first.
   for (const e of entries) if (e.subscribed) take(e.config, e.checkout, e.lib);
 
-  const links = entries.map(({ lib, cfg, checkout, globs, subscribed, link, config }): ActiveLink => {
-    const packages = new Map([...packagesIn(checkout)].filter(([name]) => matches(globs, name)));
+  const links = entries.flatMap(({ lib, cfg, checkout, globs, subscribed, link, config }): ActiveLink[] => {
+    let found: Map<string, string>;
+    try {
+      found = packagesIn(checkout);
+    } catch (e) {
+      if (!subscribed || link) throw e;
+      notes.push(`${lib}: cannot read its packages, using npm's copy: ${(e as Error).message}`);
+      return [];
+    }
+    const packages = new Map([...found].filter(([name]) => matches(globs, name)));
     const out: ActiveLink = { lib, checkout, packages, reason: link?.for };
     if (!subscribed) {
       if (cfg.serve === 'source') out.sourceDirs = [...packages.values()].map((d) => realpathSync(d));
-      return out;
+      return [out];
     }
     out.subscribed = true;
-    if (cfg.serve === 'dist') return out;
-    const sources = sourcesOf(checkout, packages, config.dist ?? []);
-    if (sources.missing.length) notes.push(`${lib} is served from dist: no source for ${sources.missing.join(', ')}`);
-    else out.sources = sources;
-    return out;
+    if (cfg.serve === 'dist') return [out];
+    try {
+      const sources = sourcesOf(checkout, packages, config.dist ?? []);
+      if (sources.missing.length) notes.push(`${lib} is served from dist: no source for ${sources.missing.join(', ')}`);
+      else out.sources = sources;
+    } catch (e) {
+      notes.push(`${lib} is served from dist: ${(e as Error).message}`);
+    }
+    return [out];
   });
-  return { links, own, notes };
+  return { links, own, notes, ...(links.some((l) => l.subscribed) ? { ownSources: sourcesOf(root, own) } : {}) };
 }
 
 /** The libraries in force, without what `activeSet` says of them. With no options, links alone. */
