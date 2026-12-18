@@ -57,15 +57,23 @@ subscribed but not linked changes nothing and says so, naming `unsubscribe` and 
 | `CI` set, or the checkout is missing | no | as now |
 
 esbuild gives a plugin no dependable sign of development or production, so the caller says. `ALPO_<LIB>=npm` turns
-one library off for a run, and a new `ALPO=npm` turns off every link and subscription. A missing checkout for a
+one library off for a run, and a new `ALPO=npm` turns off every link and subscription. Neither reaches tsc, which
+reads a file rather than the environment, and a server started under either leaves that file alone; with `CI` set,
+the file is written without subscriptions.
+
+`alpo released -- <command>` is the form that does reach tsc: it empties the generated `paths`, runs the command
+under `ALPO=npm`, and writes them back, on failure too. A library's publishing build needs it (blits builds with
+`tsc -b`, and its declarations must not be generated against unreleased types), and `bump` uses the same mechanism. A missing checkout for a
 subscription is one log line; for an explicit link it stays an error.
 
 ### Following the chain
 
-The active set starts with the repository's own subscriptions and links. For each library in it, alpo reads that
+The active set starts with the repository's own subscriptions, and any links. For each subscribed library, alpo reads that
 checkout's committed `.alpo.json` and adds its `vite` subscriptions, and so on. It does not read the checkout's
 `.alpo.local.json`: a link made there is that checkout's business.
 
+- A link to a library the repository does not subscribe to brings in no chain, in development or in a build, so
+  links behave exactly as they do now. `vite build` follows no chain at all.
 - Each library appears once. The nearest to the repository wins; a different checkout for it further down is
   reported. This also ends loops (weasel and blits take each other).
 - A checkout that is the repository itself is never added, and "itself" includes another worktree of the same git
@@ -84,10 +92,13 @@ To find an export's source, alpo tries the checkout's shared tsconfig `paths`, t
 that is not JavaScript, such as `@weasel-js/ui/style.css`, comes from `dist` either way.
 
 If any JavaScript export of a package the repository takes has no source, the whole library is served from `dist`,
-and the dev server names the exports responsible. `"serve": "dist"` chooses that outright. For anything served from
+and the dev server names the exports responsible. A library can exempt a
+self-contained bundle by listing the export under a top-level `"dist"` in its own `.alpo.json`; klieg needs that
+for `./element/standalone`, which has no source file of its own. `"serve": "dist"` chooses that outright. For anything served from
 `dist`, the dev server warns when the package's source is newer than its build.
 
-Explicit links keep today's `serve` behavior, so nothing changes for a repository that does not subscribe.
+A link, or `ALPO_<LIB>=<path>`, on a subscribed library changes only which checkout is served: it is still served
+from source, so a new worktree needs no build to run. Other links keep today's `serve` behavior, so nothing changes for a repository that does not subscribe.
 
 ### Types
 
@@ -102,9 +113,14 @@ at startup.
 ### Releases
 
 - `alpo sweep` also bumps each subscribed repository whose pins are behind npm's latest. The subscription stays.
+- A sweep moves all of a repository's subscribed libraries that are behind together: one install, one typecheck,
+  one commit, and one rollback. They depend on each other, so weasel moved without blits can fail where the
+  pair works.
+- A subscribed library that is also linked, for commits no release has yet, is skipped by the sweep and reported.
+  Once covered, it is bumped and the link dropped, as now.
 - `bump` must check against the release. From reading the code, it does not now: it runs the repository's
-  typecheck while the generated `paths` still point at the checkout. It will empty them for the install and
-  typecheck and write them again afterward, on failure too. Confirm with a failing test first.
+  typecheck while the generated `paths` still point at the checkout. It will do both with the
+  `paths` emptied, as `alpo released` does. Confirm with a failing test first.
 - `alpo ls` shows `subscribed`, with the number of commits to the taken packages since the version the lockfile
   installs, and whether they have uncommitted edits. This says unreleased code is in use, not that the app needs
   it; only a check against npm can say that.
@@ -116,7 +132,7 @@ at startup.
 repository tested there would get npm's copy, or whatever old checkout sits at `~/src/<lib>` on that node. alpo's
 part is `alpo active --json`: the resolved set, chain included, with each library's checkout and packages. onto's
 part, sending those checkouts and using them, is separate work in onto. Until it lands, a fleet run
-of a subscribed repository sets `ALPO=npm`, so it tests the released libraries and never a stale checkout.
+of a subscribed repository goes through `alpo released`, so it tests the released libraries and never a stale checkout.
 
 ### Known costs
 
@@ -135,7 +151,8 @@ the rest.
 
 The existing scratch-repository tests cover resolution. New cases: the chain, a loop, a worktree of the
 repository, a missing checkout, `CI`, `vite build` ignoring a subscription, a library falling back to `dist`
-whole, source found through `paths`, sweep keeping the subscription, and bump typechecking against npm.
+whole, source found through `paths`, sweep keeping the subscription and moving
+libraries together, and bump typechecking against npm.
 
 ## Left to the builder
 
