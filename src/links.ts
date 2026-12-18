@@ -88,7 +88,7 @@ export function peerMisses(from: string, packages: Map<string, string>, supplied
 export const describeMiss = ({ pkg, peer, range, found }: PeerMiss): string =>
   `${pkg} wants ${peer} ${range}, and the app has ${found ?? 'none'}`;
 
-const SOURCE_EXTS = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs'];
+export const SOURCE_EXTS = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs'];
 
 /**
  * The source file a package's built `dist/<path>.js` came from, at `src/<path>` under any usual extension,
