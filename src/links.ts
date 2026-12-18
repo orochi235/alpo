@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import type { ActiveLink } from './active.ts';
+import type { ActiveLink, ActiveSet } from './active.ts';
 import { packageOf } from './config.ts';
 import { satisfies, validRange } from 'semver';
 import { installed } from './workspaces.ts';
@@ -73,6 +73,22 @@ export function served(a: ActiveLink, id: string): string {
   const [file, query] = id.split('?');
   const src = sourceOf(file, a.sourceDirs);
   return src ? (query === undefined ? src : `${src}?${query}`) : id;
+}
+
+/** The source a subscribed library answers an import with, any query kept; undefined when it comes from `dist`. */
+export function sourceFor(a: ActiveLink, spec: string): string | undefined {
+  const [bare, ...query] = spec.split('?');
+  const file = a.sources?.find(bare);
+  return file && [file, ...query].join('?');
+}
+
+/**
+ * Whether an import is of the repository's own package from a library in force that takes it: the library's
+ * own copy would be a second one.
+ */
+export function wantsOwn({ links, own }: ActiveSet, spec: string, importer: string | undefined): boolean {
+  const name = packageOf(spec);
+  return !!importer && !!name && own.has(name) && links.some((a) => a.subscribed && importer.startsWith(realpathSync(a.checkout) + sep));
 }
 
 /**

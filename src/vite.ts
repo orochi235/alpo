@@ -2,7 +2,9 @@ import { existsSync, type FSWatcher, readFileSync, watch } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { type Plugin, searchForWorkspaceRoot } from 'vite';
 import { CONFIG, findRoot, LOCAL, tildify } from './config.ts';
-import { type ActiveLink, activeLinks, describeMiss, linkFor, type PeerMiss, peerMisses, peersOf, served, servedDirs } from './links.ts';
+import { type ActiveLink, type ActiveSet, activeSet, peersOf } from './active.ts';
+import { describeMiss, linkFor, type PeerMiss, peerMisses, served, servedDirs, sourceFor, wantsOwn } from './links.ts';
+import { isStale } from './source.ts';
 import { writeTypePaths } from './typepaths.ts';
 
 export { activeLinks, peersOf, sourceOf } from './links.ts';
@@ -14,6 +16,9 @@ const linkFiles = (root: string) =>
 /** How long a checkout's `dist` files stay unwritten before its build is taken as done. */
 const BUILD_QUIET_MS = 1500;
 
+/** The package names, the first few of a long list. */
+const some = (names: string[]) => (names.length > 6 ? `${names.slice(0, 5).join(', ')}, and ${names.length - 5} more` : names.join(', '));
+
 /**
  * Vite's `Plugin`, typed without naming vite: a alpo linked from its checkout brings its own vite,
  * and two vites' `Plugin` types are too deep for TypeScript to compare.
@@ -22,10 +27,11 @@ export type AlpoPlugin = { name: string; [hook: string]: any };
 
 /**
  * Serves each library this repository has linked (`alpo link`) from its checkout's built output
- * instead of the version npm installed. Imports resolve from the checkout's root, so its own
+ * instead of the version npm installed, and in development each one it subscribes to from its source. Imports resolve from the checkout's root, so its own
  * workspace links answer them and every package's `exports` still apply.
  */
 export function alpo(opts: { from?: string } = {}): AlpoPlugin {
+  let set: ActiveSet = { links: [], own: new Map(), notes: [] };
   let active: ActiveLink[] = [];
   let root: string | undefined;
   let loaded = '';
@@ -40,13 +46,14 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
   const plugin: Plugin = {
     name: 'alpo',
     enforce: 'pre',
-    config(user) {
+    config(user, env) {
       root = findRoot(opts.from ?? user.root ?? process.cwd());
       if (!root) return;
       loaded = linkFiles(root);
       // Rewritten at each start as well as on link, so an `npm install` that put back alpo's empty copy is undone.
       writeTypePaths(root);
-      active = activeLinks(root);
+      set = activeSet(root, { subscriptions: env.command === 'serve' });
+      active = set.links;
       if (!active.length) return;
       misses = peerMisses(resolve(user.root ?? process.cwd()), new Map(active.flatMap((a) => [...a.packages])));
       return {
@@ -60,9 +67,11 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
       };
     },
     configResolved(config) {
+      for (const note of set.notes) config.logger.warn(`alpo: ${note}`);
       for (const a of active) {
+        if (config.command === 'build') config.logger.warn(`alpo: this build takes ${a.lib} from ${tildify(a.checkout)}, not npm`);
         const why = a.reason ? ` (for "${a.reason}")` : '';
-        config.logger.info(`alpo: serving ${a.lib}${a.sourceDirs ? "'s source" : ''} from ${tildify(a.checkout)}${why}`);
+        config.logger.info(`alpo: serving ${a.lib}${a.sourceDirs || a.sources ? "'s source" : ''} from ${tildify(a.checkout)}${why}`);
       }
       for (const m of misses) config.logger.warn(`alpo: ${describeMiss(m)}`);
       // Vite resolves a deduped package from the app's root, which would serve npm's copy of a linked one: the
@@ -77,6 +86,12 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
     },
     configureServer(server) {
       if (!root) return;
+      // It reads every file's time, a second or so for a large library: worth it for a server, not for each test run.
+      for (const a of process.env.VITEST ? [] : active.filter((x) => x.subscribed)) {
+        const stale = [...a.packages].filter(([, dir]) => isStale(dir)).map(([name]) => name);
+        const effect = a.sources ? 'tsc sees old types' : 'this serves an old build';
+        if (stale.length) server.config.logger.warn(`alpo: ${a.lib}'s build is older than its source, so ${effect}: ${some(stale)}`);
+      }
       const watchers: FSWatcher[] = [];
       // Linking or unlinking rewrites the local file; the server picks it up without a manual restart.
       // FSEvents can deliver a write from just before the watch began, so only a real change restarts.
@@ -86,8 +101,8 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
           if ((name === LOCAL || name === CONFIG) && linkFiles(at) !== loaded) void server.restart();
         }),
       );
-      // A source link needs no watch of its own: vite watches the source files it served.
-      for (const a of active.filter((x) => !x.sourceDirs)) {
+      // A library served from source needs no watch of its own: vite watches the source files it served.
+      for (const a of active.filter((x) => !x.sourceDirs && !x.sources)) {
         // Vite watches each file it served, which a rebuild deletes and writes anew, so the new file
         // goes unseen. A watch on each `dist` dies with the directory; one from the checkout outlives it.
         const dists = [...a.packages.values()].map((dir) => `${relative(a.checkout, dir) || '.'}/dist/`.replace(/^\.\//, ''));
@@ -117,9 +132,14 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
     closeBundle() {
       closeWatchers();
     },
-    async resolveId(source) {
+    async resolveId(source, importer) {
       const a = linkFor(active, source);
-      if (!a) return null;
+      if (!a) {
+        if (!root || !wantsOwn(set, source, importer)) return null;
+        return this.resolve(source, join(root, 'package.json'), { skipSelf: true });
+      }
+      const src = sourceFor(a, source);
+      if (src) return src;
       const built = await this.resolve(source, join(a.checkout, 'package.json'), { skipSelf: true });
       return built && { ...built, id: served(a, built.id) };
     },

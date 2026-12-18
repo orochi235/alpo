@@ -3,11 +3,14 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, realpathSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createLogger, createServer } from 'vite';
+import { build, createLogger, createServer } from 'vite';
 import { joinLib } from '../src/join.ts';
 import { link, unlink } from '../src/ops.ts';
 import { alpo } from '../src/vite.ts';
 import { library, put, repo, scratch, stubTools } from './helpers.ts';
+
+// The suite itself may run in CI, where subscriptions are off.
+delete process.env.CI;
 
 test('a linked library resolves from its checkout, and an unlinked one does not', async () => {
   const dir = scratch();
@@ -202,4 +205,106 @@ test('a linked package the app dedupes still resolves from the checkout', async 
   } finally {
     await server.close();
   }
+});
+
+const lib = (repoPath: string, packages: string[]) => ({ packages, repo: repoPath, via: 'vite', subscribe: true });
+
+/** An app subscribed to `lib`, which is subscribed to `base`: source only, nothing built or installed. */
+function subscribed() {
+  const dir = scratch();
+  const at = (path: string) => join(realpathSync(dir), path);
+  repo(at('base'), {
+    'package.json': { name: '@base/x', exports: { '.': './dist/index.js' } },
+    'src/index.ts': 'export const x = 1;\n',
+  });
+  repo(at('lib'), {
+    'package.json': { name: 'lib-root', private: true, workspaces: ['packages/*'] },
+    'packages/a/package.json': { name: '@lib/a', exports: { '.': './dist/index.js', './style.css': './dist/style.css' } },
+    'packages/a/src/index.ts': "export { x } from '@base/x';\nexport const a = 'local';\n",
+    '.alpo.json': { libs: { base: lib('../base', ['@base/*']) } },
+  });
+  mkdirSync(at('lib/node_modules/@lib'), { recursive: true });
+  symlinkSync(at('lib/packages/a'), at('lib/node_modules/@lib/a'));
+  repo(at('app'), { 'package.json': { name: '@app/x', exports: { '.': './own.js' } }, 'own.js': '', '.alpo.json': { libs: { lib: lib('../lib', ['@lib/*']) } } });
+  return at;
+}
+
+/** Runs `fn` against a dev server for `root`, and returns what the server warned of and logged. */
+async function serving(root: string, fn: (id: (spec: string, importer?: string) => Promise<string | undefined>) => Promise<void>) {
+  const said: string[] = [];
+  const logger = createLogger('silent');
+  logger.warn = logger.info = (msg) => void said.push(msg);
+  const server = await createServer({ root, configFile: false, customLogger: logger, plugins: [alpo()] });
+  try {
+    await fn(async (spec, importer) => (await server.pluginContainer.resolveId(spec, importer))?.id);
+  } finally {
+    await server.close();
+  }
+  return said;
+}
+
+test('a subscription serves source with no build, down the chain', async () => {
+  const at = subscribed();
+  await serving(at('app'), async (id) => {
+    assert.equal(await id('@lib/a', at('app/main.js')), at('lib/packages/a/src/index.ts'));
+    assert.equal(await id('@base/x', at('lib/packages/a/src/index.ts')), at('base/src/index.ts'));
+  });
+});
+
+test('an import with a query keeps it', async () => {
+  const at = subscribed();
+  put(at('lib'), { 'packages/a/dist/style.css': '' });
+  await serving(at('app'), async (id) => {
+    assert.equal(await id('@lib/a/style.css?inline'), at('lib/packages/a/dist/style.css?inline'));
+    assert.equal(await id('@lib/a?raw'), at('lib/packages/a/src/index.ts?raw'));
+  });
+});
+
+test("a library that takes the app's own package gets the app's copy", async () => {
+  const at = subscribed();
+  put(at('lib'), { 'node_modules/@app/x/package.json': { name: '@app/x', main: 'npm.js' }, 'node_modules/@app/x/npm.js': '' });
+  await serving(at('app'), async (id) => {
+    assert.equal(await id('@app/x', at('lib/packages/a/src/index.ts')), at('app/own.js'));
+  });
+});
+
+test('the dev server says when a subscribed library\u2019s build is stale', async () => {
+  const at = subscribed();
+  const said = await serving(at('app'), async () => {});
+  assert.ok(said.includes("alpo: lib's build is older than its source, so tsc sees old types: @lib/a"), said.join('\n'));
+  put(at('lib'), { 'packages/a/package.json': { name: '@lib/a', exports: { '.': './dist/index.js', './b': './dist/b.js' } } });
+  const dist = await serving(at('app'), async () => {});
+  assert.ok(dist.includes('alpo: lib is served from dist: no source for @lib/a/b'), dist.join('\n'));
+  assert.ok(dist.includes("alpo: lib's build is older than its source, so this serves an old build: @lib/a"), dist.join('\n'));
+});
+
+test('a production build ignores a subscription, and warns of a link', async () => {
+  const at = subscribed();
+  put(at('lib'), { 'packages/a/dist/index.js': "export const a = 'local';\n" });
+  put(at('app'), {
+    'main.js': "import { a } from '@lib/a';\nconsole.log(a);\n",
+    'node_modules/@lib/a/package.json': { name: '@lib/a', exports: { '.': './index.js' } },
+    'node_modules/@lib/a/index.js': "export const a = 'npm';\n",
+  });
+  const bundle = async () => {
+    const warned: string[] = [];
+    const logger = createLogger('silent');
+    logger.warn = (msg) => void warned.push(msg);
+    const out = await build({
+      root: at('app'),
+      configFile: false,
+      customLogger: logger,
+      plugins: [alpo()],
+      build: { write: false, minify: false, rollupOptions: { input: at('app/main.js') } },
+    });
+    const { output } = out as unknown as { output: Array<{ code: string }> };
+    return { code: output[0].code, warned };
+  };
+  const released = await bundle();
+  assert.match(released.code, /"npm"|'npm'/);
+  assert.deepEqual(released.warned, []);
+  link(at('app'), 'lib', {}, stubTools());
+  const local = await bundle();
+  assert.match(local.code, /"local"|'local'/);
+  assert.deepEqual(local.warned, [`alpo: this build takes lib from ${at('lib')}, not npm`]);
 });

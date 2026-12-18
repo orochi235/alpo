@@ -8,7 +8,11 @@ import { joinLib } from '../src/join.ts';
 import { link, unlink } from '../src/ops.ts';
 import { put, repo, scratch, stubTools } from './helpers.ts';
 
-test('the esbuild plugin bundles a linked library from its checkout, its source under serve: source', async () => {
+// The suite itself may run in CI, where subscriptions are off.
+delete process.env.CI;
+
+/** A library with both a build and source, an app that installs it, and which copy a bundle of the app took. */
+function setup() {
   const dir = scratch();
   const lib = join(dir, 'lib');
   const app = join(dir, 'app');
@@ -26,18 +30,22 @@ test('the esbuild plugin bundles a linked library from its checkout, its source 
     'node_modules/@lib/a/index.js': "export const where = 'npm';\n",
     'main.ts': "import { where } from '@lib/a';\nconsole.log(where);\n",
   });
-  const where = async () => {
+  const where = async (opts?: { subscriptions: boolean }) => {
     const r = await build({
       entryPoints: [join(app, 'main.ts')],
       absWorkingDir: app,
       bundle: true,
       write: false,
       logLevel: 'silent',
-      plugins: [alpo()],
+      plugins: [alpo(opts)],
     });
     return /'([^']+)'|"([^"]+)"/.exec(r.outputFiles?.[0]?.text ?? '')?.slice(1).find(Boolean);
   };
+  return { lib, app, where };
+}
 
+test('the esbuild plugin bundles a linked library from its checkout, its source under serve: source', async () => {
+  const { lib, app, where } = setup();
   joinLib(app, 'lib', { repo: lib, via: 'vite' });
   assert.equal(await where(), 'npm');
   link(app, 'lib', {}, stubTools());
@@ -46,4 +54,11 @@ test('the esbuild plugin bundles a linked library from its checkout, its source 
   assert.equal(await where(), 'checkout src');
   unlink(app, 'lib', stubTools());
   assert.equal(await where(), 'npm');
+});
+
+test('a subscription applies only when asked for', async () => {
+  const { lib, app, where } = setup();
+  joinLib(app, 'lib', { repo: lib, via: 'vite', subscribe: true });
+  assert.equal(await where(), 'npm');
+  assert.equal(await where({ subscriptions: true }), 'checkout src');
 });

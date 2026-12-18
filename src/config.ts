@@ -99,10 +99,10 @@ const globRe = (glob: string) =>
 
 export const matches = (globs: string[], name: string): boolean => globs.some((g) => globRe(g).test(name));
 
-/** The package a bare import names: `@scope/pkg/sub` → `@scope/pkg`. */
+/** The package a bare import names: `@scope/pkg/sub?raw` → `@scope/pkg`. */
 export function packageOf(source: string): string | undefined {
   if (source.startsWith('.') || source.startsWith('/') || source.startsWith('\0')) return undefined;
-  const parts = source.split('/');
+  const parts = source.split('?')[0].split('/');
   return source.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
 }
 
