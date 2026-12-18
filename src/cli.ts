@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { ALPO, findRoot, readConfig, tildify, VIAS, type Via } from './config.ts';
 import { registered } from './home.ts';
 import { joinLib, leaveLib, unwiredViteConfigs } from './join.ts';
-import { envKey } from './links.ts';
+import { activeSet, envKey } from './active.ts';
 import { bump, link, linkPeerMisses, platformOf, Skip, status, subscribe, unlink, unsubscribe } from './ops.ts';
 import { runReleased } from './released.ts';
 import { depTable, libTable } from './report.ts';
@@ -33,6 +33,7 @@ const USAGE = `alpo — serve a library from its checkout until a release carrie
                           subscribed libraries that are behind, together
   alpo ls [--deps]        every signed-up repo: pins, links, and what the latest release covers;
                           --deps gives each package its own row, by manifest
+  alpo active [--json]    what development takes from a checkout here, each library's own subscriptions included
   alpo released -- <command>
                           run it against what npm installed, types included, links and subscriptions aside
   alpo types              point tsc at what is linked and subscribed to, and name the packages whose build is old
@@ -49,6 +50,7 @@ function parse() {
         via: { type: 'string' },
         serve: { type: 'string' },
         subscribe: { type: 'boolean' },
+        json: { type: 'boolean' },
         for: { type: 'string' },
         needs: { type: 'string', multiple: true },
         from: { type: 'string' },
@@ -156,6 +158,20 @@ async function main() {
       const all = (await Promise.all(registered().map((r) => status(r, { fetch: true })))).flat();
       if (!all.length) return console.log('nothing has joined yet');
       return console.log(flags.deps ? depTable(all) : libTable(all));
+    }
+    case 'active': {
+      const { links, notes } = activeSet(here(), { subscriptions: true });
+      const rows = links.map((a) => ({
+        lib: a.lib,
+        checkout: a.checkout,
+        packages: Object.fromEntries(a.packages),
+        subscribed: !!a.subscribed,
+        serves: a.sources || a.sourceDirs ? 'source' : 'dist',
+      }));
+      for (const note of notes) console.error(`alpo: ${note}`);
+      if (flags.json) return console.log(JSON.stringify(rows, null, 2));
+      for (const r of rows) console.log(`${r.lib}  ${r.serves}  ${tildify(r.checkout)}`);
+      return;
     }
     case 'released':
       if (!lib) throw new Error('usage: alpo released -- <command>');

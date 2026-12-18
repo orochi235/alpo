@@ -3,7 +3,7 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { activeLinks, activeSet, peersOf } from '../src/active.ts';
-import { git } from '../src/sh.ts';
+import { git, run } from '../src/sh.ts';
 import { commitAll, put, repo, scratch } from './helpers.ts';
 
 // The suite itself may run in CI, where subscriptions are off.
@@ -144,4 +144,17 @@ test('a malformed .alpo.json down the chain is a note, not a crash', () => {
 test("a linked library's peer that is itself linked is not a peer", () => {
   const { set } = setup();
   assert.deepEqual(peersOf(set().links), ['react']);
+});
+
+test('alpo active --json prints the set', () => {
+  const { at } = setup();
+  const cli = (...args: string[]) => run(process.execPath, [join(import.meta.dirname, '../src/cli.ts'), 'active', ...args], at('app'));
+  put(at('base'), { 'package.json': { name: '@base/x', exports: { './b': './dist/b.js' } } });
+  // A child's working directory is its real path, and the paths it prints start there.
+  const real = (name: string) => join(realpathSync(at('app')), '..', name);
+  assert.deepEqual(JSON.parse(cli('--json').stdout), [
+    { lib: 'mid', checkout: real('mid'), packages: { '@mid/x': real('mid') }, subscribed: true, serves: 'source' },
+    { lib: 'base', checkout: real('base'), packages: { '@base/x': real('base') }, subscribed: true, serves: 'dist' },
+  ]);
+  assert.equal(cli().stdout, `mid  source  ${real('mid')}\nbase  dist  ${real('base')}`);
 });
