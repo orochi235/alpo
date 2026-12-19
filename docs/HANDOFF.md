@@ -13,8 +13,8 @@ alpo 0.5.0 is released (2026-12-18): npm, the `v0.5.0` tag, and the Homebrew for
 - **klieg:** branch `subscribe-weasel` (`59301ac`), no worktree. Suite and typecheck pass on the fleet. **Merge it only after
   weasel's branch is on weasel's `main`:** until then klieg's lab gets blits 1.6.0 from npm under a weasel that
   wants 2.0, and renders nothing. With weasel's branch it renders on local weasel and blits, with no errors.
-- **Then:** `npm install` in the weasel and blits main checkouts, which still hold alpo 0.4.3 and so ignore the
-  setting. Other sessions run dev servers from both, so pick the moment with Mike.
+- **Then:** `npm install` in weasel's main checkout once its branch lands; alpo 0.4.3 there ignores the setting. Other
+  sessions run dev servers from it, so ask Mike first. blits' main checkout was done on 2026-12-19.
 
 ## Watch for
 
