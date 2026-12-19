@@ -3,6 +3,15 @@
 - **Only `via: vite` libraries can be subscribed to.** A `file`, SwiftPM, or Go library still has to be linked and
   unlinked. Go's `go.work` and SwiftPM's `edit` already persist, so a subscription there would mostly mean `bump`
   putting the link back.
+- **`alpo released` drops any descriptor past stderr.** onto's vitest reporter writes to fd 3, which Node marks
+  close-on-exec at startup, so a suite run as `alpo released -- vitest` loses its progress bar (checked on 2026-12-18:
+  the write fails with ENXIO). The `.onto/tests` files of klieg, weasel, and blits start `run:` with `env ALPO=npm`
+  instead, which is enough for vitest but leaves tsc's generated paths alone.
+- **Subscribe the other registered repositories:** astv, blinken, collego, dd, fiddy, iconfab, segmento, skulkr's
+  dashboard, x-helm, and x-xstitch. Each needs alpo 0.5.0 installed first, and `less` if it takes labkit. weasel
+  should subscribe to windease as well as blits.
+- **dd, klieg, and segmento still hold links that a release covers** (`alpo ls`, 2026-12-18): dd's blinken by 0.3.0, klieg's and
+  segmento's weasel by 2.1.0. `alpo bump` in each moves the pin and ends the link.
 - **Move brent and colm onto alpo.** Both take perch as `.package(path: "../perch")`, and colm takes brent the
   same way; `alpo join perch` then `alpo bump perch` moves perch onto 2.6.0, which carries PerchKit (checked
   on a scratch app, 2026-11-25). brent has no release tags yet, so colm's link to it has nothing to bump to.
