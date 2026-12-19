@@ -5,11 +5,14 @@ alpo 0.5.0 is released (2026-12-18): npm, the `v0.5.0` tag, and the Homebrew for
 
 - **blits:** landed on its local `main` (`484187998`), not pushed. Suite and typecheck pass on the fleet, and the
   playground renders on local weasel with nothing from npm.
-- **weasel:** branch `subscribe-blits`, in `~/src/weasel/.worktrees/subscribe-blits`. Its suite must pass before it merges. The first
-  run never started: teitou ran out of heap building `@weasel-js/forge`, so the second went to studio.
-- **klieg:** the changes are uncommitted in `~/src/klieg` on `main`. Suite and typecheck pass on the fleet. **Commit it only after weasel's
-  branch is on weasel's `main`:** until then klieg's lab gets blits 1.6.0 from npm under a weasel that wants 2.0, and
-  renders nothing. With weasel's branch it renders on local weasel and blits, with no errors.
+- **weasel:** branch `subscribe-blits` (`291712ee9c`), in `~/src/weasel/.worktrees/subscribe-blits`, ready for weasel's next batch;
+  weasel takes branches only through one. Its fleet run had 3 failures in 59,148 tests, all 5 s timeouts under load, in
+  `streamScene.test.ts` and `pickIndex.equivalence.test.ts`; both files pass alone on the same node at the branch and
+  at its base. It merges cleanly with weasel's `main` and `upstream-majors`. Best landed with or after
+  `upstream-majors`, which adapts weasel to blits 3: blits' `main`, which a subscription serves, is already 3.0 work.
+- **klieg:** branch `subscribe-weasel` (`59301ac`), no worktree. Suite and typecheck pass on the fleet. **Merge it only after
+  weasel's branch is on weasel's `main`:** until then klieg's lab gets blits 1.6.0 from npm under a weasel that
+  wants 2.0, and renders nothing. With weasel's branch it renders on local weasel and blits, with no errors.
 - **Then:** `npm install` in the weasel and blits main checkouts, which still hold alpo 0.4.3 and so ignore the
   setting. Other sessions run dev servers from both, so pick the moment with Mike.
 
