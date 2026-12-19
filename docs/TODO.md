@@ -7,6 +7,10 @@
   close-on-exec at startup, so a suite run as `alpo released -- vitest` loses its progress bar (checked on 2026-12-18:
   the write fails with ENXIO). The `.onto/tests` files of klieg, weasel, and blits start `run:` with `env ALPO=npm`
   instead, which is enough for vitest but leaves tsc's generated paths alone.
+- **A subscribed library's stylesheet falls back to npm's copy without a word when its package has no build.** Only JavaScript
+  exports are found in source, so `@weasel-js/ui/style.css` from an unbuilt weasel worktree came from blits' own npm
+  install, and labkit's `.less`, which imports `@weasel-js/theme/numeric.module.css`, failed to compile (2026-12-18). The spec says
+  a new worktree needs no build. The dev server should at least name the package to build.
 - **Subscribe the other registered repositories:** astv, blinken, collego, dd, fiddy, iconfab, segmento, skulkr's
   dashboard, x-helm, and x-xstitch. Each needs alpo 0.5.0 installed first, and `less` if it takes labkit. weasel
   should subscribe to windease as well as blits.
