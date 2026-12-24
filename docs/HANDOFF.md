@@ -3,28 +3,20 @@
 alpo 0.5.0 is released (2026-12-18). Every registered repository but x-xstitch now subscribes, most of them on a
 branch that waits for weasel (2026-12-23). Nothing below is pushed.
 
-## Waiting on weasel
+## Merged (2026-12-24)
 
-weasel's `main` wants blits ^2, and a weasel subscriber gets npm's blits 1.11 until weasel itself subscribes to blits.
-So the subscriptions of weasel's consumers sit on branches, to merge in this order:
+weasel's `upstream-majors` and then `subscribe-blits` (in `batch/2026-12-24-msb6`, `main` at `0cc5523686`) are on
+weasel's `main`, which now subscribes to blits and windease. Each consumer's branch was then fast-forwarded into its
+`main`: klieg `5c1484f`, fiddy `71418cf`, segmento `2711d42`, collego `930fa46`, iconfab `3acf101`, blinken
+`5963a96`, astv `fb11c55c`, and skulkr `76fd42ab` (rebased first, 10 commits behind). astv's blits link is gone
+(`alpo unlink blits`); its weasel link stays, since `cad72cf` is on weasel's `main` but in no release.
 
-1. **weasel `upstream-majors`**, which adapts weasel to blits 3 and windease 3. On `main` since
-   `batch/2026-12-23-upstream` (2026-12-24).
-2. **weasel `subscribe-blits`** (`16a67eeba0`, rebased onto `main` 2026-12-24, worktree
-   `.worktrees/subscribe-blits`): subscribes to blits, builds against npm, and subscribes to windease. Its
-   `.onto/tests` change is gone: `main` already tests against npm with `env ALPO=npm`, and `alpo released` would have
-   lost vitest's fd-3 bar. Ready for weasel's next batch, whose run is also the windease commit's first test at run
-   time.
-3. **Then each consumer's branch:** klieg `subscribe-weasel` (`5c1484f`, rebased onto today's bumps), fiddy
-   `subscribe-weasel` (`71418cf`), segmento `subscribe-weasel` (`2711d42`), collego `subscribe-weasel` (`930fa46`),
-   iconfab `subscribe-weasel` (`3acf101`), blinken `subscribe-weasel` (`5963a96`), skulkr `subscribe-weasel`
-   (`210e7311`, the dashboard), and astv `subscribe-libs` (`fb11c55c`, weasel, blits, and windease). Each passed its
-   typecheck and suite on the fleet and served weasel from source in its dev server.
-4. **Then `npm install`** in weasel's main checkout (other sessions run dev servers from it: ask Mike first), and in
-   each consumer's after merging.
+## Left to do
 
-When astv's branch merges, `alpo unlink blits` there: its `main` links blits again (waiting on `8b5163c`), restored
-after the branch's unlink took it off every branch.
+- **`npm install` in weasel's main checkout.** Other sessions run dev servers from it: ask Mike first.
+- **`npm install` in each consumer.** Until then their `node_modules` hold the old alpo (astv has 0.4.3, which knows
+  no `active`) and the old lockfile's packages.
+- Remove `.worktrees/subscriptions` once that's done.
 
 ## On `main` already (2026-12-23)
 
