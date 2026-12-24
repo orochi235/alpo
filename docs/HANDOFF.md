@@ -1,28 +1,45 @@
 # Handoff: standing subscriptions
 
-alpo 0.5.0 is released (2026-12-18): npm, the `v0.5.0` tag, and the Homebrew formula. What is left is Task 9 of
-`docs/superpowers/plans/2026-12-18-standing-subscriptions.md`, moving klieg, weasel, and blits onto it.
+alpo 0.5.0 is released (2026-12-18). Every registered repository but x-xstitch now subscribes, most of them on a
+branch that waits for weasel (2026-12-23). Nothing below is pushed.
 
-- **blits:** landed on its local `main` (`484187998`), not pushed. Suite and typecheck pass on the fleet, and the
-  playground renders on local weasel with nothing from npm.
-- **weasel:** branch `subscribe-blits` (`c5327d9f3f`), in `~/src/weasel/.worktrees/subscribe-blits`, ready for weasel's next batch;
-  weasel takes branches only through one. Its fleet run had 3 failures in 59,148 tests, all 5 s timeouts under load, in
-  `streamScene.test.ts` and `pickIndex.equivalence.test.ts`; both files pass alone on the same node at the branch and
-  at its base. Its second commit (2026-12-19) builds packages and runs fleet CI with subscriptions off, since a build against `~/src/blits` (3.0) ran forge out of memory. It merges cleanly with weasel's `main` and `upstream-majors`. Best landed with or after
-  `upstream-majors`, which adapts weasel to blits 3: blits' `main`, which a subscription serves, is already 3.0 work.
-- **klieg:** branch `subscribe-weasel` (`59301ac`), no worktree. Suite and typecheck pass on the fleet. **Merge it only after
-  weasel's branch is on weasel's `main`:** until then klieg's lab gets blits 1.6.0 from npm under a weasel that
-  wants 2.0, and renders nothing. With weasel's branch it renders on local weasel and blits, with no errors.
-- **Then:** `npm install` in weasel's main checkout once its branch lands; alpo 0.4.3 there ignores the setting. Other
-  sessions run dev servers from it, so ask Mike first. blits' main checkout was done on 2026-12-19.
+## Waiting on weasel
+
+weasel's `main` wants blits ^2, and a weasel subscriber gets npm's blits 1.11 until weasel itself subscribes to blits.
+So the subscriptions of weasel's consumers sit on branches, to merge in this order:
+
+1. **weasel `upstream-majors`**, which adapts weasel to blits 3 and windease 3. Not on `main` as of 2026-12-23.
+2. **weasel `subscribe-blits`** (`c0abc16939`): subscribes to blits, builds and tests on the fleet against npm, and
+   subscribes to windease. No worktree; weasel takes branches only through a batch. The windease commit is untested at
+   run time, since that needs `upstream-majors` under it.
+3. **Then each consumer's branch:** klieg `subscribe-weasel` (`5c1484f`, rebased onto today's bumps), fiddy
+   `subscribe-weasel` (`71418cf`), segmento `subscribe-weasel` (`2711d42`), collego `subscribe-weasel` (`930fa46`),
+   iconfab `subscribe-weasel` (`3acf101`), blinken `subscribe-weasel` (`5963a96`), skulkr `subscribe-weasel`
+   (`210e7311`, the dashboard), and astv `subscribe-libs` (`fb11c55c`, weasel, blits, and windease). Each passed its
+   typecheck and suite on the fleet and served weasel from source in its dev server.
+4. **Then `npm install`** in weasel's main checkout (other sessions run dev servers from it: ask Mike first), and in
+   each consumer's after merging.
+
+When astv's branch merges, `alpo unlink blits` there: its `main` links blits again (waiting on `8b5163c`), restored
+after the branch's unlink took it off every branch.
+
+## On `main` already (2026-12-23)
+
+- Bumps: dd's blinken to 0.3.0; klieg's blits to 1.11.0 and weasel to 2.1.0 (two small fixes for blits 1.11);
+  segmento's, fiddy's, collego's, and iconfab's weasel to 2.1.0 (collego's loupe moved from `TrialLoupe`, which labkit
+  2.1.0 dropped, to `LiteLoupe`); astv's and x-helm's windease to 3.0.0. blinken's origin had moved its pins already.
+- Subscriptions not gated on weasel: dd to blinken, x-helm to windease.
 
 ## Watch for
 
-- Typechecks against the local checkouts have not been run. A hook sends every typecheck to the fleet, and a node has no
-  checkouts, so those passes are against the released libraries. weasel's `dist` is also older than its source.
-- The `.onto/tests` files use `env ALPO=npm`, not `alpo released --`, which drops the descriptor onto reports on
-  (`docs/TODO.md`).
+- x-xstitch waits for a weasel release that peers blits 3 (`docs/TODO.md`).
+- Fleet typechecks are against npm's releases, not the checkouts (`docs/TODO.md`), and the checkouts' `dist` is older
+  than their source, so local tsc sees old types too.
+- x-helm's app wasn't rendered in a browser after windease 3, which wraps a store-driven Container's `className`
+  element in a frame div; `.layout-root` sizes itself to 100%.
+- skulkr's dashboard `package-lock.json` drifts on `npm install` (wake's `file:` range); reverted on `main`, carried
+  on the branch.
 - Never run alpo in a scratch clone whose `node_modules` is a symlink to a real checkout's: it writes the generated
   tsconfig through the link.
-- The ledger, with every ruling, is the git-ignored `.superpowers/sdd/2026-12-18-standing-subscriptions/progress.md` in
+- The ledger is the git-ignored `.superpowers/sdd/2026-12-18-standing-subscriptions/progress.md` in
   `.worktrees/subscriptions`. Remove that worktree once this is finished.
