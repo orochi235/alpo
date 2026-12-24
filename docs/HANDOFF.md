@@ -5,10 +5,10 @@ alpo 0.5.0 is released (2026-12-18): npm, the `v0.5.0` tag, and the Homebrew for
 
 - **blits:** landed on its local `main` (`484187998`), not pushed. Suite and typecheck pass on the fleet, and the
   playground renders on local weasel with nothing from npm.
-- **weasel:** branch `subscribe-blits` (`291712ee9c`), in `~/src/weasel/.worktrees/subscribe-blits`, ready for weasel's next batch;
+- **weasel:** branch `subscribe-blits` (`c5327d9f3f`), in `~/src/weasel/.worktrees/subscribe-blits`, ready for weasel's next batch;
   weasel takes branches only through one. Its fleet run had 3 failures in 59,148 tests, all 5 s timeouts under load, in
   `streamScene.test.ts` and `pickIndex.equivalence.test.ts`; both files pass alone on the same node at the branch and
-  at its base. It merges cleanly with weasel's `main` and `upstream-majors`. Best landed with or after
+  at its base. Its second commit (2026-12-19) builds packages and runs fleet CI with subscriptions off, since a build against `~/src/blits` (3.0) ran forge out of memory. It merges cleanly with weasel's `main` and `upstream-majors`. Best landed with or after
   `upstream-majors`, which adapts weasel to blits 3: blits' `main`, which a subscription serves, is already 3.0 work.
 - **klieg:** branch `subscribe-weasel` (`59301ac`), no worktree. Suite and typecheck pass on the fleet. **Merge it only after
   weasel's branch is on weasel's `main`:** until then klieg's lab gets blits 1.6.0 from npm under a weasel that
