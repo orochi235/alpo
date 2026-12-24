@@ -54,6 +54,20 @@ test('a stylesheet comes from dist and is not missing', () => {
   assert.deepEqual(sources().missing, []);
 });
 
+test('an export only a build makes is unbuilt until it is there', () => {
+  const dir = scratch();
+  const p = join(dir, 'p');
+  put(p, {
+    'package.json': { name: 'p', exports: { '.': './dist/index.js', './old': './dist/old.js', './a.css': './dist/a.css', './b.css': './b.css', './*.css': './dist/*.css' } },
+    'src/index.ts': '',
+    'b.css': '',
+  });
+  const packages = new Map([['p', p]]);
+  assert.deepEqual(sourcesOf(p, packages, ['p/old']).unbuilt, ['p/old', 'p/a.css']);
+  put(p, { 'dist/a.css': '', 'dist/old.js': '' });
+  assert.deepEqual(sourcesOf(p, packages, ['p/old']).unbuilt, []);
+});
+
 test('an export with no source is missing unless the library exempts it', () => {
   const { lib, sources } = checkout({ '.': './dist/index.js', './standalone': './dist/standalone/sign.js', './parts/*': './dist/parts/*.js' });
   assert.deepEqual(sources().missing, ['@lib/a/standalone', '@lib/a/parts/*']);

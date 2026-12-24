@@ -15,6 +15,8 @@ export interface Sources {
   alias(spec: string): string | undefined;
   /** JavaScript exports with no source and no exemption. Any at all puts the library on `dist`. */
   missing: string[];
+  /** Exports only a build makes, a stylesheet or an exempt bundle, whose file isn't there. */
+  unbuilt: string[];
 }
 
 interface Pkg {
@@ -119,13 +121,18 @@ export function sourcesOf(checkout: string, packages: Map<string, string>, exemp
     (target.startsWith('./dist/') && existsSync(join(dir, 'src', target.slice('./dist/'.length, target.indexOf('*')).replace(/[^/]*$/, ''))));
 
   const missing: string[] = [];
+  const unbuilt: string[] = [];
   for (const [name, { dir, exports }] of pkgs)
     for (const [key, target] of Object.entries(exports ?? {})) {
       const spec = name + key.slice(1);
-      if (!target || !SCRIPT.test(target) || fromDist.has(spec)) continue;
+      if (!target) continue;
+      if (!SCRIPT.test(target) || fromDist.has(spec)) {
+        if (!key.includes('*') && !isFile(join(dir, target))) unbuilt.push(spec);
+        continue;
+      }
       if (key.includes('*') ? !covered(spec, target, dir) : !find(spec)) missing.push(spec);
     }
-  return { find, built, alias, missing };
+  return { find, built, alias, missing, unbuilt };
 }
 
 /** The newest modification time of any file under `dir`, 0 when there is none. */

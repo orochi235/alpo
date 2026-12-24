@@ -111,6 +111,8 @@ There is nothing to turn on before a change or off after a release. It is for `v
   served from `dist`, since a mix would load some modules twice; `"serve": "dist"` asks for that. A library lists an
   export that is meant to be a bundle under a top-level `dist` in its own `.alpo.json`:
   `"dist": ["klieg/element/standalone"]`.
+- **Stylesheets come from `dist`** too, and from npm's copy where the checkout has none. The dev server names each
+  package to build for one at startup.
 - **Types come from `dist`**, so a new API runs at once but reaches tsc when the library is built. `alpo types` names
   the packages whose build is old, as the dev server does at startup. It also points tsc at the checkouts again after
   an `npm install` that reinstalled alpo.

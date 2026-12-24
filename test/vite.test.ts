@@ -278,6 +278,22 @@ test('the dev server says when a subscribed library\u2019s build is stale', asyn
   assert.ok(dist.includes("alpo: lib's build is older than its source, so this serves an old build: @lib/a"), dist.join('\n'));
 });
 
+test('the dev server names the package to build for a stylesheet that only a build makes', async () => {
+  const at = subscribed();
+  const line = "alpo: lib has no build of @lib/a/style.css, so npm's copy is served: build @lib/a";
+  put(at('app'), {
+    'node_modules/@lib/a/package.json': { name: '@lib/a', exports: { './style.css': './style.css' } },
+    'node_modules/@lib/a/style.css': '',
+  });
+  const said = await serving(at('app'), async (id) => {
+    assert.equal(await id('@lib/a/style.css', at('app/main.js')), at('app/node_modules/@lib/a/style.css'));
+  });
+  assert.ok(said.includes(line), said.join('\n'));
+  put(at('lib'), { 'packages/a/dist/style.css': '' });
+  const built = await serving(at('app'), async () => {});
+  assert.deepEqual(built.filter((s) => s.includes('no build')), []);
+});
+
 test('a production build ignores a subscription, and warns of a link', async () => {
   const at = subscribed();
   put(at('lib'), { 'packages/a/dist/index.js': "export const a = 'local';\n" });
