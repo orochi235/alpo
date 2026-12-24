@@ -8,10 +8,13 @@ branch that waits for weasel (2026-12-23). Nothing below is pushed.
 weasel's `main` wants blits ^2, and a weasel subscriber gets npm's blits 1.11 until weasel itself subscribes to blits.
 So the subscriptions of weasel's consumers sit on branches, to merge in this order:
 
-1. **weasel `upstream-majors`**, which adapts weasel to blits 3 and windease 3. Not on `main` as of 2026-12-23.
-2. **weasel `subscribe-blits`** (`c0abc16939`): subscribes to blits, builds and tests on the fleet against npm, and
-   subscribes to windease. No worktree; weasel takes branches only through a batch. The windease commit is untested at
-   run time, since that needs `upstream-majors` under it.
+1. **weasel `upstream-majors`**, which adapts weasel to blits 3 and windease 3. On `main` since
+   `batch/2026-12-23-upstream` (2026-12-24).
+2. **weasel `subscribe-blits`** (`16a67eeba0`, rebased onto `main` 2026-12-24, worktree
+   `.worktrees/subscribe-blits`): subscribes to blits, builds against npm, and subscribes to windease. Its
+   `.onto/tests` change is gone: `main` already tests against npm with `env ALPO=npm`, and `alpo released` would have
+   lost vitest's fd-3 bar. Ready for weasel's next batch, whose run is also the windease commit's first test at run
+   time.
 3. **Then each consumer's branch:** klieg `subscribe-weasel` (`5c1484f`, rebased onto today's bumps), fiddy
    `subscribe-weasel` (`71418cf`), segmento `subscribe-weasel` (`2711d42`), collego `subscribe-weasel` (`930fa46`),
    iconfab `subscribe-weasel` (`3acf101`), blinken `subscribe-weasel` (`5963a96`), skulkr `subscribe-weasel`
