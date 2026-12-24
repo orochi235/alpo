@@ -25,8 +25,7 @@
   naming blits' five packages (`@msb235/*` would also match alpo), then delete `blits.config.ts` and its uses in
   both vite configs, `vitest.config.ts`, `site/astro.config.ts`, `scripts/bundle.mjs`, and
   `test/program.test.ts`, plus the `../blits` paths in `tsconfig.json`; `prepack`'s `BLITS=npm` becomes
-  `ALPO_BLITS=npm`. brick-icons also had uncommitted edits to `lab/vite.config.ts` (2026-11-21). Found on 2026-12-15: blinken pins
-  `@msb235/alpo` 0.1.0, so it moves to 0.4.3 first; `site/tsconfig.json` extends `astro/tsconfigs/strict`, not the
+  `ALPO_BLITS=npm`. brick-icons also had uncommitted edits to `lab/vite.config.ts` (2026-11-21). Found on 2026-12-15: `site/tsconfig.json` extends `astro/tsconfigs/strict`, not the
   root config, and sets its own `paths`, so alpo's one generated paths file can't reach it (the nested-tsconfig
   gap `join` only warns about); `test/program.test.ts` imports blits' `dist/gpu/shader-patch` by file path, which no
   link redirects; and `scripts/bench.mjs` records `../blits`' commit whether or not it is linked.
