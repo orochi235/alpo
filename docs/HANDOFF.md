@@ -31,7 +31,7 @@ has alpo 0.5.0, and astv's `alpo active` serves weasel, blits, and windease from
   than their source, so local tsc sees old types too.
 - x-helm's app wasn't rendered in a browser after windease 3, which wraps a store-driven Container's `className`
   element in a frame div; `.layout-root` sizes itself to 100%.
-- skulkr's dashboard `package-lock.json` drifts on `npm install` (wake's `file:` range); reverted on `main`, carried
-  on the branch.
+- skulkr's dashboard `package-lock.json` drifts on `npm install` (wake's `file:` range); it didn't on 2026-12-24,
+  after the branch merged.
 - Never run alpo in a scratch clone whose `node_modules` is a symlink to a real checkout's: it writes the generated
   tsconfig through the link.
