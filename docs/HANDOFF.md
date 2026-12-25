@@ -11,12 +11,11 @@ weasel's `main`, which now subscribes to blits and windease. Each consumer's bra
 `5963a96`, astv `fb11c55c`, and skulkr `76fd42ab` (rebased first, 10 commits behind). astv's blits link is gone
 (`alpo unlink blits`); its weasel link stays, since `cad72cf` is on weasel's `main` but in no release.
 
-## Left to do
+## Installed (2026-12-24)
 
-- **`npm install` in weasel's main checkout.** Other sessions run dev servers from it: ask Mike first.
-- **`npm install` in each consumer.** Until then their `node_modules` hold the old alpo (astv has 0.4.3, which knows
-  no `active`) and the old lockfile's packages.
-- Remove `.worktrees/subscriptions` once that's done.
+`npm install` ran in weasel's main checkout and in each consumer (skulkr in `dashboard/`). No lockfile moved, each
+has alpo 0.5.0, and astv's `alpo active` serves weasel, blits, and windease from source. The rollout is finished;
+`.worktrees/subscriptions` and its ledger are gone. What it left open is in `docs/TODO.md`.
 
 ## On `main` already (2026-12-23)
 
@@ -36,5 +35,3 @@ weasel's `main`, which now subscribes to blits and windease. Each consumer's bra
   on the branch.
 - Never run alpo in a scratch clone whose `node_modules` is a symlink to a real checkout's: it writes the generated
   tsconfig through the link.
-- The ledger is the git-ignored `.superpowers/sdd/2026-12-18-standing-subscriptions/progress.md` in
-  `.worktrees/subscriptions`. Remove that worktree once this is finished.
