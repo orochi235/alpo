@@ -120,7 +120,8 @@ There is nothing to turn on before a change or off after a release. It is for `v
   `ALPO_WEASEL=npm` turns one library off for a run, and `ALPO=npm` turns off everything.
 
 `alpo released -- <command>` runs a command against what npm installed, types included. Use it for a library's
-publishing build, which would otherwise write declarations against unreleased types.
+publishing build, which would otherwise write declarations against unreleased types. The command gets the
+descriptors `alpo` was started with, counting up from 3, so a reporter that writes to fd 3 still can.
 
 What it costs: a library broken mid-edit breaks every subscriber until it is fixed; subscribers get whatever
 branch the checkout is on; a subscriber pushed between releases can fail CI, which has only the released library;

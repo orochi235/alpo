@@ -3,10 +3,11 @@
 - **Only `via: vite` libraries can be subscribed to.** A `file`, SwiftPM, or Go library still has to be linked and
   unlinked. Go's `go.work` and SwiftPM's `edit` already persist, so a subscription there would mostly mean `bump`
   putting the link back.
-- **`alpo released` drops any descriptor past stderr.** onto's vitest reporter writes to fd 3, which Node marks
-  close-on-exec at startup, so a suite run as `alpo released -- vitest` loses its progress bar (checked on 2026-12-18:
-  the write fails with ENXIO). The `.onto/tests` files of klieg, weasel, and blits start `run:` with `env ALPO=npm`
-  instead, which is enough for vitest but leaves tsc's generated paths alone.
+- **Run suites on the fleet through `alpo released` again.** The `.onto/tests` files of klieg, weasel, and blits start
+  `run:` with `env ALPO=npm`, which leaves tsc's generated paths alone, because `alpo released` used to drop the fd 3 that
+  onto's vitest reporter draws its progress bar on. It hands them on now, counting up from 3 (tested on Linux only,
+  2026-12-25). Closes when a release carries that and the three files use `alpo released -- vitest`, with the bar showing
+  on a Mac.
 - **Subscribe the other registered repositories:** astv, blinken, collego, dd, fiddy, iconfab, segmento, skulkr's
   dashboard, x-helm, and x-xstitch. Each needs alpo 0.5.0 installed first, and `less` if it takes labkit. weasel
   should subscribe to windease as well as blits.

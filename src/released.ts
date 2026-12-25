@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { fstatSync, writeSync } from 'node:fs';
 import { constants } from 'node:os';
 import { clearTypePaths, writeTypePaths } from './typepaths.ts';
 
@@ -36,6 +37,29 @@ export async function withReleased<T>(root: string, fn: () => Promise<T>, onSign
   }
 }
 
+/**
+ * The descriptors past stderr this process was started with, counting up from 3 to the first that is Node's own. Node
+ * marks them all close-on-exec as it starts, so a child has one only if `spawn` is given it. Node's own start with the
+ * event loop's epoll or kqueue, which takes the lowest free number and refuses a write; a write of nothing leaves
+ * anything else as it was, and fails with EBADF on one open only for reading.
+ */
+function inheritedFds(): number[] {
+  const fds: number[] = [];
+  for (let fd = 3; ; fd++) {
+    try {
+      fstatSync(fd);
+    } catch {
+      return fds;
+    }
+    try {
+      writeSync(fd, new Uint8Array(0));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EBADF') return fds;
+    }
+    fds.push(fd);
+  }
+}
+
 /** Runs a command against the released libraries; its exit code, or 128 and the number of the signal that ended it. */
 export function runReleased(root: string, [command, ...args]: string[]): Promise<number> {
   let child: ReturnType<typeof spawn> | undefined;
@@ -43,7 +67,7 @@ export function runReleased(root: string, [command, ...args]: string[]): Promise
     root,
     () =>
       new Promise<number>((done, fail) => {
-        child = spawn(command, args, { stdio: 'inherit' });
+        child = spawn(command, args, { stdio: ['inherit', 'inherit', 'inherit', ...inheritedFds()] });
         child.once('error', fail);
         child.once('close', (code, signal) => done(code ?? 128 + constants.signals[signal!]));
       }),
