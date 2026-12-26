@@ -1,6 +1,7 @@
 # Handoff: standing subscriptions
 
-alpo 0.5.0 is released (2026-12-18). Every registered repository but x-xstitch now subscribes on its `main`
+alpo 0.5.0 is released (2026-12-18), and 0.5.1 (2026-12-26): a running dev server follows its library's new exports, tsconfig
+paths, and packages. Every consumer is on 0.5.1 but weasel, which takes changes only through a batch: bump its pin in the next one. Every registered repository but x-xstitch now subscribes on its `main`
 (2026-12-24). Nothing below is pushed.
 
 ## Merged (2026-12-24)
