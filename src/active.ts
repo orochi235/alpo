@@ -12,7 +12,7 @@ export interface ActiveLink {
   /** The packages it supplies here, by name, with their directories. */
   packages: Map<string, string>;
   /** The names it supplies, as globs, to know one the checkout gains later. */
-  globs: string[];
+  globs?: string[];
   reason?: string;
   /** For a link serving `src` in place of `dist`: the packages' directories, symlinks resolved as vite resolves ids. */
   sourceDirs?: string[];

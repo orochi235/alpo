@@ -71,7 +71,7 @@ export const linkFor = (active: ActiveLink[], spec: string): ActiveLink | undefi
 export const gained = (active: ActiveLink[], spec: string): boolean => {
   const name = packageOf(spec);
   try {
-    return !!name && active.some((a) => !a.packages.has(name) && matches(a.globs, name) && packagesIn(a.checkout).has(name));
+    return !!name && active.some((a) => !a.packages.has(name) && matches(a.globs ?? [], name) && packagesIn(a.checkout).has(name));
   } catch {
     // A manifest caught half written; the next import asks again.
     return false;
