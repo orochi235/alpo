@@ -113,3 +113,18 @@ test('an alias naming a directory finds the index in it, after a file of that na
   assert.equal(sources().alias('core/caps'), at('packages/a/src/core/caps/index.ts'));
   assert.equal(sources().alias('core/hand'), at('packages/a/src/core/hand.tsx'));
 });
+
+test('an export or path added after the sources were read is found, and a manifest caught half written changes nothing', () => {
+  const { lib, at, sources } = checkout({ '.': './dist/index.js' }, { 'packages/a/src/internal.ts': '', 'packages/a/src/core/scene.ts': '' });
+  put(lib, { 'tsconfig.base.json': { compilerOptions: {} }, 'tsconfig.json': { extends: './tsconfig.base.json' } });
+  const s = sources();
+  assert.equal(s.find('@lib/a/internal'), undefined);
+  put(lib, { 'packages/a/package.json': { name: '@lib/a', exports: { '.': './dist/index.js', './internal': './dist/internal.js' } } });
+  assert.equal(s.find('@lib/a/internal'), at('packages/a/src/internal.ts'));
+  put(lib, { 'packages/a/package.json': '{ "name": "@lib/a", "exp' });
+  assert.equal(s.find('@lib/a/internal'), at('packages/a/src/internal.ts'));
+  put(lib, { 'packages/a/package.json': { name: '@lib/a', exports: { '.': './dist/index.js' } } });
+  assert.equal(s.find('@lib/a/internal'), undefined);
+  put(lib, { 'tsconfig.base.json': { compilerOptions: { paths: { 'core/*': ['./packages/a/src/core/*'] } } } });
+  assert.equal(s.alias('core/scene'), at('packages/a/src/core/scene.ts'));
+});

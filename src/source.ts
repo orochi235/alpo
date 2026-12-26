@@ -58,18 +58,53 @@ function match<T>(map: Record<string, T>, name: string): { value: T; star: strin
   return best;
 }
 
+/** A file's time and size, to tell a rewrite; empty while it is missing. */
+const stampOf = (file: string): string => {
+  const s = statSync(file, { throwIfNoEntry: false });
+  return s ? `${s.mtimeMs}:${s.size}` : '';
+};
+
+/**
+ * What `read` answers, read again once a file it named has changed, so a server outlives a change to its library.
+ * A file caught half written, or gone for a moment as a checkout moves, leaves the last answer standing.
+ */
+function current<T>(read: () => { value: T; files: string[] }): () => T {
+  const stamped = () => {
+    const { value, files } = read();
+    return { value, files, stamps: files.map(stampOf) };
+  };
+  let last = stamped();
+  return () => {
+    if (last.files.some((f, i) => stampOf(f) !== last.stamps[i])) {
+      try {
+        last = stamped();
+      } catch {}
+    }
+    return last.value;
+  };
+}
+
 const isFile = (path: string) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 
 /**
  * The source behind each import of `packages`, the checkout's, by name with their directories. Needs no build.
- * `exempt` names the imports its config always serves from `dist`.
+ * `exempt` names the imports its config always serves from `dist`. Exports and path aliases follow the checkout as its
+ * manifests and tsconfigs change; `missing` is as it stood at the start, since it settles where the whole library comes from.
  */
 export function sourcesOf(checkout: string, packages: Map<string, string>, exempt = readConfig(checkout).dist): Sources {
   const root = realpathSync(checkout);
   const shared = sharedTsconfig(checkout);
-  const paths: Paths = shared ? pathsIn(shared, typesConfigOf(checkout)) : {};
+  const paths = current((): { value: Paths; files: string[] } => {
+    const read = new Set<string>();
+    return { value: shared ? pathsIn(shared, typesConfigOf(checkout), read) : {}, files: [...read] };
+  });
   const fromDist = new Set(exempt);
-  const pkgs = new Map([...packages].map(([name, dir]) => [name, readPackage(realpathSync(dir))]));
+  const pkgs = new Map(
+    [...packages].map(([name, at]) => {
+      const dir = realpathSync(at);
+      return [name, current(() => ({ value: readPackage(dir), files: [join(dir, 'package.json')] }))];
+    }),
+  );
 
   /** `file` itself when it is the checkout's source, or with the extension it lacks, or the index in it. */
   const accept = (file: string): string | undefined => {
@@ -80,7 +115,7 @@ export function sourcesOf(checkout: string, packages: Map<string, string>, exemp
   };
 
   const alias = (spec: string): string | undefined => {
-    const mapped = match(paths, spec);
+    const mapped = match(paths(), spec);
     for (const target of mapped?.value ?? []) {
       const file = accept(target.replace('*', () => mapped!.star));
       if (file) return file;
@@ -91,7 +126,7 @@ export function sourcesOf(checkout: string, packages: Map<string, string>, exemp
   /** The package an import names and the file its `exports` send it to, there or not. */
   const exported = (spec: string): { dir: string; file: string } | undefined => {
     const name = packageOf(spec);
-    const pkg = name ? pkgs.get(name) : undefined;
+    const pkg = name ? pkgs.get(name)?.() : undefined;
     if (!name || !pkg) return undefined;
     const entry = match(pkg.exports ?? {}, `.${spec.slice(name.length)}`);
     return entry?.value ? { dir: pkg.dir, file: join(pkg.dir, entry.value.replaceAll('*', () => entry.star)) } : undefined;
@@ -115,16 +150,18 @@ export function sourcesOf(checkout: string, packages: Map<string, string>, exemp
 
   /** Whether a wildcard export has source: `paths` cover it, or the directory before its `*` is there under `src`. */
   const covered = (spec: string, target: string, dir: string) =>
-    Object.keys(paths).some((k) => k.includes('*') && spec.startsWith(k.slice(0, k.indexOf('*')))) ||
+    Object.keys(paths()).some((k) => k.includes('*') && spec.startsWith(k.slice(0, k.indexOf('*')))) ||
     (target.startsWith('./dist/') && existsSync(join(dir, 'src', target.slice('./dist/'.length, target.indexOf('*')).replace(/[^/]*$/, ''))));
 
   const missing: string[] = [];
-  for (const [name, { dir, exports }] of pkgs)
+  for (const [name, pkg] of pkgs) {
+    const { dir, exports } = pkg();
     for (const [key, target] of Object.entries(exports ?? {})) {
       const spec = name + key.slice(1);
       if (!target || !SCRIPT.test(target) || fromDist.has(spec)) continue;
       if (key.includes('*') ? !covered(spec, target, dir) : !find(spec)) missing.push(spec);
     }
+  }
   return { find, built, alias, missing };
 }
 

@@ -1,9 +1,9 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import type { ActiveLink, ActiveSet } from './active.ts';
-import { packageOf } from './config.ts';
+import { matches, packageOf } from './config.ts';
 import { satisfies, validRange } from 'semver';
-import { installed } from './workspaces.ts';
+import { installed, packagesIn } from './workspaces.ts';
 
 export { type ActiveLink, activeLinks, envKey, peersOf } from './active.ts';
 
@@ -65,6 +65,17 @@ export function sourceOf(file: string, packageDirs: string[]): string | undefine
 export const linkFor = (active: ActiveLink[], spec: string): ActiveLink | undefined => {
   const name = packageOf(spec);
   return name ? active.find((a) => a.packages.has(name)) : undefined;
+};
+
+/** Whether a checkout in force has gained the package an import names since `active` was worked out. */
+export const gained = (active: ActiveLink[], spec: string): boolean => {
+  const name = packageOf(spec);
+  try {
+    return !!name && active.some((a) => !a.packages.has(name) && matches(a.globs, name) && packagesIn(a.checkout).has(name));
+  } catch {
+    // A manifest caught half written; the next import asks again.
+    return false;
+  }
 };
 
 /** What to serve for a file an import resolved to in the checkout: its source, for a source link that has one. */

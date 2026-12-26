@@ -11,6 +11,8 @@ export interface ActiveLink {
   checkout: string;
   /** The packages it supplies here, by name, with their directories. */
   packages: Map<string, string>;
+  /** The names it supplies, as globs, to know one the checkout gains later. */
+  globs: string[];
   reason?: string;
   /** For a link serving `src` in place of `dist`: the packages' directories, symlinks resolved as vite resolves ids. */
   sourceDirs?: string[];
@@ -134,7 +136,7 @@ export function activeSet(root: string, { env: useEnv = true, subscriptions = fa
       return [];
     }
     const packages = new Map([...found].filter(([name]) => matches(globs, name)));
-    const out: ActiveLink = { lib, checkout, packages, reason: link?.for };
+    const out: ActiveLink = { lib, checkout, packages, globs, reason: link?.for };
     if (!subscribed) {
       if (cfg.serve === 'source') out.sourceDirs = [...packages.values()].map((d) => realpathSync(d));
       return [out];

@@ -330,3 +330,27 @@ test("a library's source resolves its own tsconfig's aliases, and nobody else's 
     assert.equal(await id('core/scene', at('app/main.js')), undefined);
   });
 });
+
+test("a running server serves an export its library gains, and restarts for a package it gains", async () => {
+  const at = subscribed();
+  const from = at('lib/packages/a/src/index.ts');
+  const server = await createServer({ root: at('app'), configFile: false, logLevel: 'silent', plugins: [alpo()] });
+  let restarts = 0;
+  server.restart = async () => void restarts++;
+  const id = async (spec: string) => (await server.pluginContainer.resolveId(spec, from))?.id;
+  try {
+    await assert.rejects(id('@lib/a/internal'));
+    put(at('lib'), {
+      'packages/a/src/internal.ts': '',
+      'packages/a/package.json': { name: '@lib/a', exports: { '.': './dist/index.js', './internal': './dist/internal.js' } },
+    });
+    assert.equal(await id('@lib/a/internal'), at('lib/packages/a/src/internal.ts'));
+    await id('@lib/nowhere');
+    assert.equal(restarts, 0);
+    put(at('lib'), { 'packages/b/package.json': { name: '@lib/b', exports: { '.': './dist/index.js' } }, 'packages/b/src/index.ts': '' });
+    await Promise.all([id('@lib/b'), id('@lib/b')]);
+    assert.equal(restarts, 1);
+  } finally {
+    await server.close();
+  }
+});

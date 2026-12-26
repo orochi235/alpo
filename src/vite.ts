@@ -1,9 +1,9 @@
 import { existsSync, type FSWatcher, readFileSync, watch } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { type Plugin, searchForWorkspaceRoot } from 'vite';
+import { type Plugin, searchForWorkspaceRoot, type ViteDevServer } from 'vite';
 import { CONFIG, findRoot, LOCAL, readConfig, tildify } from './config.ts';
 import { type ActiveLink, type ActiveSet, activeSet, envKey, peersOf } from './active.ts';
-import { describeMiss, forLibrary, linkFor, type PeerMiss, peerMisses, served, servedDirs, sourceFor } from './links.ts';
+import { describeMiss, forLibrary, gained, linkFor, type PeerMiss, peerMisses, served, servedDirs, sourceFor } from './links.ts';
 import { isStale } from './source.ts';
 import { writeTypePaths } from './typepaths.ts';
 
@@ -39,8 +39,10 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
   let root: string | undefined;
   let loaded = '';
   let misses: PeerMiss[] = [];
+  let restarting = false;
   // One plugin instance can serve several servers (vitest's projects share a plugin list), so every
   // server's watches are kept, and none holds the process open.
+  const servers = new Set<ViteDevServer>();
   const watching = new Set<FSWatcher>();
   const closeWatchers = () => {
     for (const w of watching) w.close();
@@ -50,6 +52,7 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
     name: 'alpo',
     enforce: 'pre',
     config(user, env) {
+      restarting = false;
       root = findRoot(opts.from ?? user.root ?? process.cwd());
       if (!root) return;
       loaded = linkFiles(root);
@@ -122,11 +125,14 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
           }),
         );
       }
+      // A test run is not restarted halfway for a package its library gained.
+      if (!process.env.VITEST) servers.add(server);
       for (const w of watchers) {
         w.unref();
         watching.add(w);
       }
       server.httpServer?.once('close', () => {
+        servers.delete(server);
         for (const w of watchers) {
           w.close();
           watching.delete(w);
@@ -134,11 +140,23 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
       });
     },
     closeBundle() {
+      servers.clear();
       closeWatchers();
     },
     async resolveId(source, importer) {
       const a = linkFor(active, source);
-      if (!a) return forLibrary(set, source, importer) ?? null;
+      if (!a) {
+        const file = forLibrary(set, source, importer);
+        // What is served, prebundled, and deduped was settled at startup, so a package the library gains needs a new start.
+        if (!file && servers.size && !restarting && gained(active, source)) {
+          restarting = true;
+          for (const server of servers) {
+            server.config.logger.info(`alpo: restarting, since ${source} is new in its checkout`);
+            void server.restart();
+          }
+        }
+        return file ?? null;
+      }
       const src = sourceFor(a, source);
       if (src) return src;
       const built = await this.resolve(source, join(a.checkout, 'package.json'), { skipSelf: true });

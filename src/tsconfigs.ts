@@ -80,11 +80,12 @@ function effective(file: string, skip: (file: string) => boolean, configDir: str
 /**
  * The `paths` a tsconfig ends up with, following its `extends` but passing over `skip` (alpo's own config),
  * every target made absolute against the effective `baseUrl`, or the declaring config's directory without one.
+ * Each config read along the way is added to `read`.
  */
-export function pathsIn(file: string, skip?: string): Paths {
+export function pathsIn(file: string, skip?: string, read = new Set<string>()): Paths {
   const real = (f: string) => (existsSync(f) ? realpathSync(f) : f);
   const skipped = skip && real(skip);
-  const { paths, baseUrl } = effective(real(file), (f) => real(f) === skipped, dirname(file), new Set());
+  const { paths, baseUrl } = effective(real(file), (f) => real(f) === skipped, dirname(file), read);
   if (!paths) return {};
   const base = baseUrl ?? paths.dir;
   return Object.fromEntries(Object.entries(paths.map).map(([k, v]) => [k, v.map((t) => resolve(base, t))]));
