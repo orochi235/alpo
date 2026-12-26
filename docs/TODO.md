@@ -3,14 +3,11 @@
 - **Only `via: vite` libraries can be subscribed to.** A `file`, SwiftPM, or Go library still has to be linked and
   unlinked. Go's `go.work` and SwiftPM's `edit` already persist, so a subscription there would mostly mean `bump`
   putting the link back.
-- **`alpo released` drops any descriptor past stderr.** onto's vitest reporter writes to fd 3, which Node marks
-  close-on-exec at startup, so a suite run as `alpo released -- vitest` loses its progress bar (checked on 2026-12-18:
-  the write fails with ENXIO). The `.onto/tests` files of klieg, weasel, and blits start `run:` with `env ALPO=npm`
-  instead, which is enough for vitest but leaves tsc's generated paths alone.
-- **A subscribed library's stylesheet falls back to npm's copy without a word when its package has no build.** Only JavaScript
-  exports are found in source, so `@weasel-js/ui/style.css` from an unbuilt weasel worktree came from blits' own npm
-  install, and labkit's `.less`, which imports `@weasel-js/theme/numeric.module.css`, failed to compile (2026-12-18). The spec says
-  a new worktree needs no build. The dev server should at least name the package to build.
+- **Run suites on the fleet through `alpo released` again.** The `.onto/tests` files of klieg, weasel, and blits start
+  `run:` with `env ALPO=npm`, which leaves tsc's generated paths alone, because `alpo released` used to drop the fd 3 that
+  onto's vitest reporter draws its progress bar on. It hands them on now, counting up from 3 (tested on Linux only,
+  2026-12-25). Closes when a release carries that and the three files use `alpo released -- vitest`, with the bar showing
+  on a Mac.
 - **x-xstitch can't subscribe to blits yet.** Its checkout is 3.0 and x-xstitch pins 1.8.2, but it also takes
   labkit, and no released weasel peers blits 3 (2.1.0 wants ^1.7 or ^1.11). It waits for a weasel release built on
   `upstream-majors` (2026-12-23).
@@ -51,8 +48,7 @@
   naming blits' five packages (`@msb235/*` would also match alpo), then delete `blits.config.ts` and its uses in
   both vite configs, `vitest.config.ts`, `site/astro.config.ts`, `scripts/bundle.mjs`, and
   `test/program.test.ts`, plus the `../blits` paths in `tsconfig.json`; `prepack`'s `BLITS=npm` becomes
-  `ALPO_BLITS=npm`. brick-icons also had uncommitted edits to `lab/vite.config.ts` (2026-11-21). Found on 2026-12-15: blinken pins
-  `@msb235/alpo` 0.1.0, so it moves to 0.4.3 first; `site/tsconfig.json` extends `astro/tsconfigs/strict`, not the
+  `ALPO_BLITS=npm`. brick-icons also had uncommitted edits to `lab/vite.config.ts` (2026-11-21). Found on 2026-12-15: `site/tsconfig.json` extends `astro/tsconfigs/strict`, not the
   root config, and sets its own `paths`, so alpo's one generated paths file can't reach it (the nested-tsconfig
   gap `join` only warns about); `test/program.test.ts` imports blits' `dist/gpu/shader-patch` by file path, which no
   link redirects; and `scripts/bench.mjs` records `../blits`' commit whether or not it is linked.

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
 import { test } from 'node:test';
 import { readLocal } from '../src/config.ts';
 import { joinLib } from '../src/join.ts';
@@ -79,6 +80,28 @@ test('alpo released empties the paths for the command and restores them after', 
   assert.equal(out, '{} npm --flag x\n');
   assert.equal(code, 3);
   assert.equal(generated(), before);
+});
+
+test('alpo released hands on the descriptors past stderr, and none of its own', async () => {
+  const { app } = setup();
+  const notes = join(app, 'notes.txt');
+  put(app, { 'notes.txt': 'from the file' });
+  const reading = openSync(notes, 'r');
+  const released = (script: string, ...extra: ('pipe' | number)[]) =>
+    spawn(process.execPath, [CLI, 'released', '--', 'sh', '-c', script], { cwd: app, stdio: ['ignore', 'pipe', 'inherit', ...extra] });
+  const text = async (stream: Readable) => {
+    let out = '';
+    for await (const chunk of stream) out += chunk;
+    return out;
+  };
+
+  const both = released('printf progress >&3; cat <&4', 'pipe', reading);
+  const said = Promise.all([text(both.stdio[3] as Readable), text(both.stdout!), once(both, 'close')]);
+  closeSync(reading);
+  assert.deepEqual(await said, ['progress', 'from the file', [0, null]]);
+
+  const plain = released('for fd in 3 4 5 6 7 8 9; do (: >&$fd) 2>&- || (: <&$fd) 2>&- || printf "$fd "; done');
+  assert.equal(await text(plain.stdout!), '3 4 5 6 7 8 9 ');
 });
 
 test('interrupting alpo released restores the paths', async () => {

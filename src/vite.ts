@@ -1,7 +1,7 @@
 import { existsSync, type FSWatcher, readFileSync, watch } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { type Plugin, searchForWorkspaceRoot, type ViteDevServer } from 'vite';
-import { CONFIG, findRoot, LOCAL, readConfig, tildify } from './config.ts';
+import { CONFIG, findRoot, LOCAL, packageOf, readConfig, tildify } from './config.ts';
 import { type ActiveLink, type ActiveSet, activeSet, envKey, peersOf } from './active.ts';
 import { describeMiss, forLibrary, gained, linkFor, type PeerMiss, peerMisses, served, servedDirs, sourceFor } from './links.ts';
 import { isStale } from './source.ts';
@@ -19,7 +19,7 @@ const BUILD_QUIET_MS = 1500;
 /** Whether this run's environment overrides every library, or one the repository takes. */
 const overridden = (root: string) => !!process.env.ALPO || Object.keys(readConfig(root).libs).some((lib) => process.env[envKey(lib)]);
 
-/** The package names, the first few of a long list. */
+/** The names, the first few of a long list. */
 const some = (names: string[]) => (names.length > 6 ? `${names.slice(0, 5).join(', ')}, and ${names.length - 5} more` : names.join(', '));
 
 /**
@@ -97,6 +97,11 @@ export function alpo(opts: { from?: string } = {}): AlpoPlugin {
       for (const a of process.env.VITEST ? [] : active.filter((x) => x.subscribed)) {
         const stale = [...a.packages].filter(([, dir]) => isStale(dir)).map(([name]) => name);
         const effect = a.sources ? 'tsc sees old types' : 'this serves an old build';
+        const unbuilt = a.sources?.unbuilt ?? [];
+        if (unbuilt.length) {
+          const build = some([...new Set(unbuilt.map((spec) => packageOf(spec)!))]);
+          server.config.logger.warn(`alpo: ${a.lib} has no build of ${some(unbuilt)}, so npm's copy is served: build ${build}`);
+        }
         if (stale.length) server.config.logger.warn(`alpo: ${a.lib}'s build is older than its source, so ${effect}: ${some(stale)}`);
       }
       const watchers: FSWatcher[] = [];
